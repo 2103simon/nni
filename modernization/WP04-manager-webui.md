@@ -13,13 +13,39 @@ Preserve the existing dashboard and manager architecture. Rebuild and package as
 | Finding | Status | Evidence |
 | --- | --- | --- |
 | F04-01 | STATIC | [setup_ts.py](../setup_ts.py#L27) pins Node v18.15.0; custom download/extract and npm build/staging. |
-| F04-02 | STATIC | [ts/nni_manager/package.json](../ts/nni_manager/package.json) uses sqlite3 ^5.1.6 and node-gyp >=9.3.0. Resolved lockfile version not yet inspected. |
+| F04-02 | STATIC | [ts/nni_manager/package.json](../ts/nni_manager/package.json) uses sqlite3 ^5.1.6 and node-gyp >=9.3.0. Resolved lockfile versions now inspected below. |
 | F04-03 | STATIC | [setup_ts.py](../setup_ts.py#L43-L57) uses a private pip glibc helper. |
 | F04-04 | HYPOTHESIS | Native extensions or outdated toolchain may fail to build with modern Python or Node. Verify actual npm lockfile and platform availability. |
 
 ## Local environment note
 
 2026-12-02: Maintainer reports no global node or npm on Linux x86_64. This is not yet a build blocker: setup_ts.py normally downloads and stages its own Node runtime under toolchain/node. Do not install system Node/npm solely for the initial Python audit. Review the legacy download and toolchain integrity before executing the manager build; do not treat Node 18 as a supported release target.
+
+## Deep audit additions — exact lockfiles
+
+Both lockfiles use lockfileVersion 2.
+
+| Location | Locked version |
+| --- | --- |
+| Manager sqlite3 | 5.1.6 |
+| Manager root node-gyp | 9.3.0 |
+| Manager npm nested node-gyp | 9.3.1 |
+| Manager sqlite3 nested node-gyp (optional) | 8.4.1 |
+| Manager TypeScript | 4.8.4 |
+| WebUI node-sass (optional peer) | 8.0.0 |
+| WebUI node-sass nested node-gyp | 8.4.1 |
+| WebUI sass-loader | 13.2.0 |
+| WebUI webpack | 5.76.1 |
+| WebUI TypeScript | 4.9.5 |
+
+| ID | Status | Evidence / action |
+| --- | --- | --- |
+| F04-05 | STATIC | Native fallback conflict: [manager lockfile](../ts/nni_manager/package-lock.json) and [UI lockfile](../ts/webui/package-lock.json) contain node-gyp <10; [node-gyp](https://github.com/nodejs/node-gyp#installation) requires >=10 for Python >=3.12. Prebuilt SQLite may avoid compilation; reproduce native fallback separately and update actual dependency chain, not only top-level node-gyp. |
+| F04-06 | STATIC | WebUI optional node-sass 8.0.0 is EOL; [Sass announcement](https://sass-lang.com/blog/node-sass-is-end-of-life/) recommends Dart Sass. Check actual Sass usage, migrate build dependency if needed; preserve generated CSS visually. |
+| F04-07 | STATIC | setup_ts.py:100–102,194–201,305–310 GLOBAL_TOOLCHAIN skips bundled download in dev but prepare_nni_node still copies bundled binary; npm may use different runtime from packaged binary. 159–168 download has no explicit digest verification. 209–220,273,289 use npm install and copy lock as package-lock.lock before production install. Review checksum, extract safety, exact Node selection and deterministic npm ci/production staging. |
+| F04-08 | STATIC | Node 18 is EOL (2025-03-27 per official release table); Node 22,24,26 LTS at audit date. Evaluate Node 24 as candidate with current security patch, and Node 26 if dependencies support it; do not pin until native/build tests pass. |
+
+No system Node/npm installed on maintainer machine; native build and UI have not run. Preserve React 17 UI behavior initially; no React rewrite. Reference [Node releases](https://nodejs.org/en/about/previous-releases), [audit report](audit/2026-12-02-static-review.md).
 
 ## Checklist
 
@@ -45,4 +71,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: inspect lockfiles and reproduce manager build with baseline.
+Next action: review npm dependency chains and checksum/asset staging, design controlled manager build using supported Node and compatible native dependencies. Actual build is not yet verified.

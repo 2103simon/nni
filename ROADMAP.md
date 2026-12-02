@@ -58,7 +58,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Maintainer verified Poetry isolation with Python 3.14.4/pip 26.1.2; unchanged core requirements dry run selected 33 packages without resolver errors. See [WP00](modernization/WP00-audit.md) for version snapshot and limitations. No runtime tests yet.
 - 2026-12-02: Maintainer freeze confirms all 33 core dependencies installed. First reproduced runtime failure: [F02-07](modernization/WP01-packaging.md#f02-07--typeguard-import-blocker), typeguard 4.1.2 imports ast.Str removed in Python 3.14. Candidate controlled upgrade documented; no requirements or source changes.
 - 2026-12-02: Controlled typeguard 4.6.0 upgrade passed standalone import, NNI source import (999.dev0) and pip check. Freeze comparison confirms only typeguard changed. F02-07 candidate fix validated at import level; permanent bounds and config regression tests pending.
-- Next: WP00-04 deep static audit and focused configuration tests; exact local HEAD and platform details still pending.
+- 2026-12-02: Deep audit pass 1 enumerated the pinned tree (2,597 entries, 897 Python files) and inspected selected HPO, runtime, CLI, build, lockfile and test sources. Added [detailed audit report](modernization/audit/2026-12-02-static-review.md) and findings F01-07–09, F02-08–11, F03-05–09, F04-05–08, F05-04–05, F06-01–02. SciPy shape and scalar-result mismatch independently reproduced at library level. Full source scan remains pending; no source or requirements changed.
+- Next: collect focused configuration test results, execute read-only full-tree candidate scan in local checkout, classify matches, then review proposed first implementation sequence in audit report. Do not start a broad dependency upgrade.
 
 ## Release definition of done
 

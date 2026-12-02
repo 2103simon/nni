@@ -49,6 +49,18 @@ Next: validate existing config tests before deciding permanent bounds. Do not ma
 
 Permanent fix: investigate original cap history and supported Python policy, then propose interpreter-appropriate typeguard bounds based on test evidence. Regression gate: clean install, import, existing config tests plus valid/invalid nested/union annotations across supported interpreters. No requirements changes or completion until reviewed and verified.
 
+## Deep audit additions
+
+| ID | State | Severity and evidence | Proposed change / verification |
+| --- | --- | --- | --- |
+| F01-07 | STATIC | Critical: nnictl.py:7,195–196; trial_keeper.py:16,138–139; trial_runner.py:14,105–106 import/use pkg_resources, removed in setuptools 82.0.0. Not a declared core dependency. | importlib.metadata.version / PackageNotFoundError; preserve each original missing-distribution behavior. Test CLI help/version in clean installed wheel without setuptools runtime dependency, and trial version checks. |
+| F01-08 | STATIC | High: setup.py:112–143,179–190,227–263 uses setup_requires, command hooks and legacy develop; release build refuses unset NNI_RELEASE and package-data discovery needs staged assets. | PEP 517 backend with explicit build dependencies and asset preparation before metadata/wheel discovery. Test sdist if supported, editable or documented alternative, wheel from clean tree and outside checkout. |
+| F01-09 | STATIC | High: test/vso_tools/_common.py:8–21 hardcodes manylinux1_x86_64, macosx_10_9_x86_64, win_amd64 even though wheel contains Node and native modules; setup_ts.py picks Node using glibc >=2.28. | Derive actual platform/architecture/ABI tags, inspect ELF dependencies and auditwheel or equivalent; no unsupported compatibility tags. Retain py3-none only if Python ABI-independent artifacts are demonstrated. |
+
+Typeguard history: upstream [0322e59](https://github.com/microsoft/nni/blob/0322e59ef537fd21f56f206249f3d656c48f0e00/dependencies/required.txt) had no upper bound; [767ed7f](https://github.com/microsoft/nni/blob/767ed7f22e1e588ce76cbbecb6c6a4a76a309805/dependencies/required.txt) adds the cap. [Issue #5452](https://github.com/microsoft/nni/issues/5452) concerns NNI 2.10 and Typeguard 3, not proof of the cap's rationale in current NNI. [Filelock pin PR #5543](https://github.com/microsoft/nni/pull/5543) is a lead to review before changing the cap. No blanket upgrade or support floor change yet.
+
+Reference: [Setuptools pkg_resources removal](https://setuptools.pypa.io/en/latest/deprecated/pkg_resources.html); [full static audit](audit/2026-12-02-static-review.md).
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.
@@ -72,4 +84,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: use WP00 baseline to reproduce packaging failure.
+Next action: validate F02-07 configuration tests, probe CLI import F01-07 in the existing source environment, then design packaging changes with WP04. Keep original dependency file unchanged until proposed bounds reviewed.

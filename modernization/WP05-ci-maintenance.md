@@ -14,6 +14,14 @@ Build a repeatable test and release pipeline that detects compatibility regressi
 - STATIC F05-02: [.github/workflows/main.yml](../.github/workflows/main.yml) is primarily translation sync; Python/TypeScript tests are in legacy Azure pipelines.
 - STATIC F05-03: [pipelines/fast-test.yml](../pipelines/fast-test.yml) identifies Python unit tests, TypeScript tests and integration tests worth reusing.
 
+## Deep audit additions
+
+- STATIC F05-04: [test/pytest.ini](../test/pytest.ini) hardcodes coverage/junit options. [test/ut/sdk/test_builtin_tuners.py:14–26](../test/ut/sdk/test_builtin_tuners.py#L14-L26) imports optional backends eagerly. [test_ws_channel.py:68–79](../test/ut/sdk/test_ws_channel.py#L68-L79) launches helper and blocks on stdout; helper requires aioconsole. CI must separate collection failures from test failures, have explicit timeouts and use narrow core test groups.
+- STATIC F05-05: [release.yml](../pipelines/release.yml#L55-L87) publishes to upstream PyPI/TestPyPI and Docker namespaces; [Dockerfile:32–54](../Dockerfile#L32-L54) pins ancient tools and a hard-coded manylinux1 wheel. Do not reuse deployment jobs or upstream secrets. Create build-only jobs first with read-only permissions. Review distribution and wheel tags with WP01.
+- Proposed staged matrix: core source/import/config/HPO unit tests across 3.11–3.15, manager/UI build once per OS/arch, wheel install + local smoke against same artifact where ABI permits, optional framework/tuner jobs separately. Test actual support of interpreter versions, do not silently allow required jobs to fail.
+
+See [audit report](audit/2026-12-02-static-review.md). No CI workflow added/enabled yet.
+
 ## Checklist
 
 - [ ] WP05-01: Design minimal GitHub Actions workflow for baseline and target versions, with least-privilege permissions, no secrets for untrusted PRs and isolated builds; propose before enabling.

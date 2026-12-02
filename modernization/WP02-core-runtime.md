@@ -20,6 +20,17 @@ Restore local CPU experiment configuration, scheduling, trial/dispatcher communi
 | F02-06 | HYPOTHESIS | Changes in annotation evaluation, WebSocket APIs, process lifecycle and serialization can cause runtime regressions. |
 | F02-07 | REPRODUCED | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). Controlled upgrade to typeguard 4.6.0 restored source import; config regression tests pending. See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
 
+## Deep audit additions
+
+| ID | State | Evidence | Candidate / test |
+| --- | --- | --- | --- |
+| F02-08 | STATIC | High: [legacy web_channel.py:25–55](../nni/tools/trial_tool/web_channel.py#L25-L55) creates connect outside a running loop, implicitly gets a loop, uses a new loop for sends and calls close without awaiting. Python 3.14 implicit loop removal; websockets 14+ defaults to new asyncio implementation. | One owned event loop; connect/send/receive/close on that loop; test actual remote/reuse channel later, do not claim local path affected. |
+| F02-09 | HYPOTHESIS | [connection.py:52–79,118–143](../nni/runtime/command_channel/websocket/connection.py#L52-L79) increments shared loop refcount before successful connection, stops without close/join; [base_channel.py:38–64](../nni/tools/trial_tool/base_channel.py#L38-L64) starts worker threads before opening channel. | Failed connect, simultaneous close/send/receive, reconnect and resource cleanup tests; retain wire format, only fix reproduced problems. |
+| F02-10 | STATIC | [launcher.py:182](../nni/experiment/launcher.py#L182) and [trial_keeper.py:98](../nni/tools/trial_tool/trial_keeper.py#L98) use POSIX preexec_fn for process groups/session. Threaded process launch can deadlock; Python 3.14 multiprocessing defaults changed. | Test process-tree cleanup; prefer Popen process_group=0 or start_new_session=True only after matching current semantics; verify Windows separately. |
+| F02-11 | HYPOTHESIS | [common/version.py:24–43](../nni/common/version.py#L24-L43) imports optional torch/lightning/tensorflow just for version reporting, catches ImportError only; [tuner channel:129–130](../nni/runtime/tuner_command_channel/channel.py#L129-L130) imports version_dump in handshake. | Verify pure HPO without frameworks and with present but broken optional framework; consider metadata-only lookup without changing version handshake. |
+
+Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields(), but validate_type iterates raw dataclasses.fields(). Use resolved hints consistently only if tests demonstrate mismatch; test actual Optional, Union, nested valid/invalid config and ensure validation is not weakened. Serializer tests must distinguish pure serialization from PyTorch/multiprocessing-dependent cases (test_serializer.py:270–271). See [full audit](audit/2026-12-02-static-review.md).
+
 ## Checklist
 
 - [ ] WP02-01: Validate configuration and search-space behavior (nested types, invalid inputs, defaults, YAML/JSON); resolve typeguard and annotation compatibility with targeted tests.
@@ -47,4 +58,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: with successful F02-07 probe, run existing config tests (test_config_base.py, test_exp_config.py, test_search_space.py). Inspect test/pytest.ini: coverage options require pytest-cov; override addopts for focused diagnostic runs. test_builtin_tuners.py imports optional backends eagerly; defer that broad suite until dependencies are audited. Do not mark F02-07 resolved until regression evidence exists.
+Next action: with successful F02-07 probe, collect existing config tests (test_config_base.py, test_exp_config.py, test_search_space.py). Inspect test/pytest.ini: coverage options require pytest-cov; override addopts for focused diagnostic runs. test_builtin_tuners.py imports optional backends eagerly; defer that broad suite until dependencies are audited. Do not mark F02-07 resolved until regression evidence exists.

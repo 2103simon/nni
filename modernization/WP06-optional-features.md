@@ -22,6 +22,14 @@ Track features outside the first core HPO milestone without deleting them or imp
 
 These are investigation areas, not confirmed failures. Relevant starting paths: `nni/nas/`, `nni/compression/`, `nni/feature_engineering/`, `nni/experiment/config/training_services/`, `ts/nni_manager/`, `dependencies/recommended*.txt`, `examples/`.
 
+## Deep audit additions
+
+- STATIC F06-01: [concrete_tracer.py:21,207–233,906](../nni/common/concrete_trace_utils/concrete_tracer.py#L207-L233) directly depends on torch._C._VariableFunctions, _nn, _TensorBase and _FunctionBase; [graph_utils.py:64,92](../nni/common/graph_utils.py#L64-L92) uses torch._C._jit_pass_inline. These are framework-internal dependencies, not proven failures. Separate PyTorch compatibility matrix and tracing/graph semantic tests required.
+- STATIC F06-02: [PPO policy.py:45–46](../nni/algorithms/hpo/ppo_tuner/policy.py#L45-L46) uses tf.layers.flatten via tensorflow.compat.v1; gym + legacy TensorFlow/Keras are separate compatibility risks. Audit framework requirements and test on supported combination before changing implementation. DNGO imports torch/pybnn; NetworkMorphism imports torch/keras; legacy SMAC depends on old facade modules. Do not install all extras merely to run core tests.
+- Historical issue [#5501](https://github.com/microsoft/nni/issues/5501) reports installation problems for ConfigSpaceNNI/SMAC extra. Investigate actual modern wheel/source viability rather than assume this old report reproduces.
+
+See [audit report](audit/2026-12-02-static-review.md). Deferred feature status unchanged.
+
 ## Checklist
 
 - [ ] WP06-01: Inventory optional dependencies, feature owners and tests; ensure optional imports do not prevent core HPO startup.

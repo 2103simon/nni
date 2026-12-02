@@ -98,6 +98,12 @@ Interpretation: no core resolver blocker observed on this platform/interpreter. 
 
 2026-12-02: typeguard 4.6.0 installed successfully; standalone import and NNI source import succeeded (999.dev0); pip check reported no broken requirements. The post-probe freeze differs from the original 33-package snapshot only in typeguard. See [F02-07](WP01-packaging.md#f02-07--typeguard-import-blocker). This is a diagnostic override of the original requirement, not a clean installed NNI distribution or a verified permanent fix. Preserve both freezes. Local HEAD, platform details and other interpreter baselines still pending.
 
+## Deep static audit pass 1 (2026-12-02)
+
+[Detailed file-level report and local scan recipe](audit/2026-12-02-static-review.md). Source SHA 767ed7f22e1e588ce76cbbecb6c6a4a76a309805; connector enumerated 2,597 tree entries, 897 Python files, with no tree truncation. Selected source/lockfile reads succeeded; a bulk fetch exceeded the connector's per-call limit, GitHub code search returned zero for even known distutils imports, and direct git ls-remote in agent execution container failed DNS. Therefore exhaustive content scanning is NOT verified. Do not treat zero search results as absence. The maintainer's full checkout can produce the remaining candidate inventory using the read-only git grep recipe. No additional interpreter required for that scan.
+
+Official Python source releases listed 3.15.2 (2026-10-25) as latest stable at audit date; 3.14.10 was the latest 3.14 release listed. Keep 3.14.4 fixed for reproducing this baseline and later validate patched interpreter versions. Reference 3.11 and other interpreter/dependency combinations remain untested. See [Python source releases](https://www.python.org/downloads/source/) and [Python 3.15 changes](https://docs.python.org/3.15/whatsnew/3.15.html).
+
 ## Finding record template
 
 ID, status, severity, affected path and lines, source SHA, Python/platform, dependency version, reproduction command, expected vs actual, proposed fix, regression test, PR/CI evidence, remaining risks. Use one stable ID per issue; cross-link rather than duplicating records.
@@ -112,4 +118,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: WP00-04 repository-wide static audit. In parallel collect exact local HEAD and platform details and run focused config regression tests with the successful typeguard probe. Do not add optional framework dependencies or upgrade unrelated packages. Defer additional interpreter setup until required by baseline comparison.
+Next action: finish WP00-04 via local full-tree candidate scan, classify results, collect focused config regression results and exact local HEAD/platform details. WP00-05 upstream review started (see audit report); fork comparison and wheel matrix remain open. No WP00 acceptance gate checked yet.
