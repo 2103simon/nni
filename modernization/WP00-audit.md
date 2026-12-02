@@ -155,6 +155,10 @@ Maintainer ran the shorter git grep command from the preceding chat against sour
 
 No removed NumPy aliases or additional core pkg_resources imports were returned by this particular scan. The regex also matches torch.__version__, docstrings, comments, and ordinary TensorFlow minimize calls; not all 163 matches are actionable. WP00-04 local candidate inventory substep verified; broader alias-aware scanning, manual source/TS review and runtime verification remain open. See owning WPs.
 
+## Reference environment follow-up (2026-12-02)
+
+Poetry-managed interpreters CPython 3.11.15 and 3.12.13 are available; separate 3.11 virtualenv created, original 3.14.4 retained. PR #1 reference environment: Python 3.11.15, pip 26.2.1, Typeguard 4.1.2, pytest 9.2.0, pluggy 1.7.0; source import 999.dev0 and 14 selected regressions passed in 1.42s. Uploaded freeze contains 37 packages (33 core and four testing packages). Only NumPy, SciPy and Typeguard versions differ from fresh 3.14 PR environment. See WP01. This is a modern-dependency comparison reference, not a reconstruction of NNI's historical 2023 environment. pip check output for 3.11 pending. Remaining 3.12/3.13/3.15 tests, platform inventory and full distribution build remain open.
+
 ## Finding record template
 
 ID, status, severity, affected path and lines, source SHA, Python/platform, dependency version, reproduction command, expected vs actual, proposed fix, regression test, PR/CI evidence, remaining risks. Use one stable ID per issue; cross-link rather than duplicating records.
@@ -169,4 +173,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: review narrow Typeguard PR, then CLI metadata migration; preserve current environment and test direct native tuners. Full pinned-tree regex inventory classified; remaining alias-aware audit, local HEAD/platform details, reference interpreter, dependency/fork matrix and manager testing still open.
+Next action: review narrow Typeguard PR, then CLI metadata migration; preserve current environment and test direct native tuners. Full pinned-tree regex inventory classified; remaining alias-aware audit, local HEAD/platform details, full reference validation, dependency/fork matrix and manager testing still open.
