@@ -49,7 +49,7 @@ No system Node/npm installed on maintainer machine; native build and UI have not
 
 ## Phase 2 decomposition
 
-[Build plan B00–B09](build/README.md) refines WP04: B02 isolated verified Node 24 LTS candidate, B03 manager/native SQLite, B04 WebUI, B06 staging, B07 installed wheel and B08 live dashboard checks. B00 inventories platform/compiler prerequisites first. B02 candidate pins Node v24.23.0/npm 11.21.3 using official published digest; standalone verified acquisition helper and offline tests pending validation. No npm build or install executed yet. Preserve UI and manager behavior.
+[Build plan B00–B09](build/README.md) refines WP04: B02 isolated verified Node 24 LTS candidate, B03 manager/native SQLite, B04 WebUI, B06 staging, B07 installed wheel and B08 live dashboard checks. B00 inventories platform/compiler prerequisites first. B02 candidate pins Node v24.23.0/npm 11.21.3 using official published digest; standalone cold acquisition and PATH checks passed on maintainer Linux; both offline CI jobs succeeded. Actual warm-cache run and integration pending. No npm build or install executed yet. Preserve UI and manager behavior.
 
 ## Checklist
 
