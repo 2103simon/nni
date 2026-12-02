@@ -94,6 +94,10 @@ Interpretation: no core resolver blocker observed on this platform/interpreter. 
 
 2026-12-02: source-only import on Python 3.14.4 failed with `ImportError: cannot import name 'Str' from 'ast'` in typeguard 4.1.2. See [F02-07](WP01-packaging.md#f02-07--typeguard-import-blocker) for exact reproduction, root cause, external references and proposed controlled probe. Original freeze is preserved in the version snapshot above. This establishes a target-version runtime failure without building the Node manager.
 
+## Controlled dependency probe result
+
+2026-12-02: typeguard 4.6.0 installed successfully; standalone import and NNI source import succeeded (999.dev0); pip check reported no broken requirements. The post-probe freeze differs from the original 33-package snapshot only in typeguard. See [F02-07](WP01-packaging.md#f02-07--typeguard-import-blocker). This is a diagnostic override of the original requirement, not a clean installed NNI distribution or a verified permanent fix. Preserve both freezes. Local HEAD, platform details and other interpreter baselines still pending.
+
 ## Finding record template
 
 ID, status, severity, affected path and lines, source SHA, Python/platform, dependency version, reproduction command, expected vs actual, proposed fix, regression test, PR/CI evidence, remaining risks. Use one stable ID per issue; cross-link rather than duplicating records.
@@ -108,4 +112,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: proceed with WP00-04 repository-wide static audit; in parallel record exact local HEAD and pip check, and run the controlled typeguard probe in F02-07 to reveal subsequent import blockers. Defer additional interpreter setup until required by baseline comparison.
+Next action: WP00-04 repository-wide static audit. In parallel collect exact local HEAD and platform details and run focused config regression tests with the successful typeguard probe. Do not add optional framework dependencies or upgrade unrelated packages. Defer additional interpreter setup until required by baseline comparison.
