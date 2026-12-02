@@ -52,6 +52,8 @@ Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields
 
 F02-07 topic branch adds a direct is_instance adapter regression test for accepted/rejected Optional, Union and nested List types. Maintainer reported test_runtime_type_checks PASSED on 2026-12-02, alongside all 13 original selected config/HPO tests (14 passed, 2 previously known warnings, 1.06s). Existing Python 3.14.4 / Typeguard 4.6.0 diagnostic environment reused. No source validation behavior changed; fresh dependency installation subsequently passed on Python 3.14.4 at c271649a: 14 passed, 2 known warnings in 0.91s, no manual override. Reference Python 3.11.15 / Typeguard 4.1.2 subsequently passed the same 14 tests in 1.42s with the two known warnings. Other interpreter versions remain unverified. PR #1 merged by maintainer; see WP01 validation and integration.
 
+F01-07 candidate migration uses stdlib distribution metadata (backport for Python 3.7) and preserves trial tools' missing-package exit behavior. New tests isolate trial env in subprocesses and mock log/exit; maintainer reported all requested tests and CLI import/help passing on Python 3.14 and 3.11 (2026-12-02). Exact test summaries not supplied. Real remote version handshake remains untested. See WP01.
+
 ## Existing test entry points
 
 `test/ut/experiment/test_config_base.py`, `test_exp_config.py`, `test_search_space.py`, `test_experiment.py`; `test/ut/sdk/test_serializer.py`, `test_ws_channel.py`, `test_msg_dispatcher.py`, `test_trial.py`, `test_trial_command_channel.py`.
@@ -70,4 +72,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #1 merged (37f0150); tested source-level import and regression scope resolved. Coordinate separate CLI metadata migration with WP01. Broader configuration, serialization, installed-wheel and manager testing remain pending.
+Next action: PR #1 merged (37f0150); tested source-level import and regression scope resolved. PR #2 candidate passed reported focused CLI and regression tests on both interpreters; maintainer review/merge pending. Broader configuration, serialization, installed-wheel and manager testing remain pending.

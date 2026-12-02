@@ -83,6 +83,12 @@ Maintainer created a separate Poetry-managed CPython 3.11.15 environment (pip 26
 
 Maintainer reported final check done and accepted/merged [PR #1](https://github.com/2103simon/nni/pull/1). GitHub verified merge commit 37f01503e3303ec5ddc422c993ef81049f5f7012 on integration branch. Raw Python 3.11 pip check output not supplied; source import and 14 selected tests on both interpreters documented above. F02-07 resolved for tested source-level scope; provisional exact pin and remaining interpreter/wheel checks stay open under WP01-03. No broader support claim.
 
+### F01-07 candidate implementation
+
+Topic fix/distribution-metadata replaces the three known pkg_resources call sites with distribution metadata lookup via nni/tools/_distribution.py. Preserve installed-version semantics: no fallback to nni.__version__, no changes to CLI missing-distribution message, and preserve trial tools' log and exit behavior. Use stdlib importlib.metadata for Python >=3.8 and declare the importlib-metadata backport only for Python <3.8 to preserve the existing declared minimum. Legacy 3.7 is not certified; no new dependencies on tested interpreters. Upstream microsoft/nni CLI still uses pkg_resources at inspection; issue search yielded no relevant replacement, not exhaustive fork research.
+
+New tests cover actual metadata discovery, missing metadata, CLI version output and help, and both trial version checks (skip and missing distribution; subprocesses isolate trial env, mock logging and os._exit). Run new tests and previous 14 on Python 3.14 and 3.11, with no setuptools runtime workaround. Real installed wheel, matching/mismatching remote manager integration and backport execution still pending. 2026-12-02: maintainer reported successful CLI source import and --help output on both existing Python 3.14 and 3.11 environments, and all requested focused tests passed on both. Expected suite: 20 tests (14 previous plus six new cases). Exact counts, warnings, timings, exit codes and tested HEAD were not supplied; do not infer them. No setuptools workaround reported. Candidate passes focused source-level validation; maintainer review/merge pending. Actual installed wheel, Python 3.7 backport and real remote handshake remain unverified.
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.
@@ -106,4 +112,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #1 merged; implement F01-07 CLI and legacy trial metadata migration in an independent topic branch. Remaining interpreter, wheel and end-to-end gates open.
+Next action: maintainer review and integration of PR #2 after reported focused validation; then F03-10 GridSearch regression fix. Remaining interpreter, wheel and end-to-end gates open.
