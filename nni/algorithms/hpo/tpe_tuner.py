@@ -310,7 +310,8 @@ def suggest_categorical(args, rng, param_history, size):
     """
     Suggest a categorical ("choice" or "randint") parameter.
     """
-    below, above = split_history(args, param_history)  # split history into good ones and bad ones
+    # Empty categorical histories must still contain integer indices for bincount.
+    below, above = split_history(args, param_history, dtype=np.intp)  # split history into good ones and bad ones
 
     weights = linear_forgetting_weights(args, len(below))
     counts = np.bincount(below, weights, size)
@@ -341,7 +342,7 @@ def suggest_normal(args, rng, param_history, prior_mu, prior_sigma, clip):
 
     return samples[np.argmax(below_llik - above_llik)]  # which one has best probability to be good
 
-def split_history(args, param_history):
+def split_history(args, param_history, dtype=None):
     """
     Divide trials into good ones (below) and bad ones (above).
     """
@@ -350,7 +351,7 @@ def split_history(args, param_history):
     order = sorted(range(len(param_history)), key=(lambda i: param_history[i].loss))  # argsort by loss
     below = [param_history[i].param for i in order[:n_below]]
     above = [param_history[i].param for i in order[n_below:]]
-    return np.asarray(below), np.asarray(above)
+    return np.asarray(below, dtype=dtype), np.asarray(above, dtype=dtype)
 
 def linear_forgetting_weights(args, n):
     """
