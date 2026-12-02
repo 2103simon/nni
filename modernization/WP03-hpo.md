@@ -33,7 +33,7 @@ First-wave tests: Random, GridSearch, Batch, native TPE (seeded sampling + post-
 
 2026-12-02: maintainer CPython 3.14.4 / Typeguard 4.6.0 / NumPy 2.5.5 / SciPy 1.18.1 (previous freeze), pytest 9.2.0: 8 existing tests passed in 2.10s. See WP00 for exact command. One RuntimeWarning from gridsearch_tuner.py:267 during test_dedup_finite.
 
-F03-10 — REPRODUCED warning, not proven incorrect trial result: test/ut/sdk/test_hpo_dedup.py finite_space includes normal [1,0]. GridSearch _init_grid tests CDF endpoints 0 and 1 via _less and _cdf_inverse. erfinv(+/-1) is infinite; zero sigma times infinity yields NaN. Candidate: in _cdf_inverse, return spec.mu immediately for normal_distributed with sigma == 0 (including log-transformed normal before deformatting). No source patch yet; test positive sigma endpoints, degenerate normal/lognormal and quantized cases, finite exhaustion and warnings-as-errors in targeted test. Also reproduced in reference Python 3.11.15 with NumPy 2.4.6 and SciPy 1.17.1 (PR #1 regression run, 14 passed with the same warning); not specific to Python 3.14. Preserve numerical semantics.
+F03-10 — RESOLVED for tested scope (original reproduced warning, not proven incorrect trial result): test/ut/sdk/test_hpo_dedup.py finite_space includes normal [1,0]. GridSearch _init_grid tests CDF endpoints 0 and 1 via _less and _cdf_inverse. erfinv(+/-1) is infinite; zero sigma times infinity yields NaN. Candidate: in _cdf_inverse, return spec.mu immediately for normal_distributed with sigma == 0 (including log-transformed normal before deformatting). No source patch yet; test positive sigma endpoints, degenerate normal/lognormal and quantized cases, finite exhaustion and warnings-as-errors in targeted test. Also reproduced in reference Python 3.11.15 with NumPy 2.4.6 and SciPy 1.17.1 (PR #1 regression run, 14 passed with the same warning); not specific to Python 3.14. Preserve numerical semantics.
 
 Local candidate scan found np.ptp in networkmorphism layer_transformer.py:214; public np.ptp is distinct from removed ndarray.ptp, no fix. Metis multiprocessing.dummy.Pool uses threads. No removed NumPy aliases returned by this regex; not exhaustive.
 
@@ -44,6 +44,10 @@ Add a zero-sigma guard to gridsearch_tuner._cdf_inverse: for a normal-distribute
 New test/ut/sdk/test_gridsearch_tuner.py has nine cases: four degenerate normal/lognormal/quantized variants (endpoint and interior values, public tuner result and finite exhaustion), four positive-variance inverse-CDF variants (infinite endpoints and finite quartiles), and one mixed finite grid (six distinct combinations, constant dimensions, exhaustion). Numerical RuntimeWarnings are errors in the new test module. Existing test_dedup_finite must also pass with RuntimeWarnings treated as errors. No dependencies, public API, other tuners or warning filters in production changed.
 
 Acceptance: new nine cases and previous 20 selected regression cases pass on existing Python 3.14.4 and 3.11.15 environments; run with -W error::RuntimeWarning so the reproduced warning cannot pass unnoticed. TestConfig collection warning is unrelated and may remain. 2026-12-02: maintainer reports 29 passed, 1 warning on both existing 3.11 and 3.14 environments, after being instructed to run the full eight-file suite with -W error::RuntimeWarning. Candidate regression gate passed as reported; actual command, warning text, timings, exit codes and local HEAD not repeated. The expected residual warning is TestConfig collection (not independently confirmed). No numerical warning failure reported. Retain F03-10 REPRODUCED with validated candidate until review/merge. Full native tuner suite and end-to-end trials remain separate.
+
+### F03-10 integration (2026-12-02)
+
+Maintainer merged [PR #3](https://github.com/2103simon/nni/pull/3); verified merge 74ec5a102ca68d39f3b4204c8e106e7bfc219809. The reported 29 passing tests on each interpreter cover zero-variance inverse CDF and finite grids; no wider tuner support claim. Full native tuner and end-to-end gates remain open.
 
 ## Checklist
 
@@ -71,4 +75,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: maintainer review and integration of PR #3 following reported passing tests on both interpreters; then add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
+Next action: PR #3 merged; add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
