@@ -34,11 +34,61 @@ Establish reproducible reference behavior and a comprehensive inventory of compa
 | Checkout | Cloned locally; branch modernization/python-compatibility |
 | OS / architecture | Linux x86_64; distribution and glibc version pending |
 | Python | 3.14.4 at /usr/bin/python3.14; other requested versions not reported |
-| Poetry | 2.4.1 |
+| Poetry | 2.4.1; cached per-version virtualenv created and isolation assertion passed |
+| pip | 26.1.2 inside Python 3.14.4 environment |
 | Node / npm | Commands not found globally; bundled toolchain not yet built or inspected |
-| Local HEAD, network and build tools | Pending |
+| Local HEAD, network and build tools | HEAD/build tools pending; package index metadata retrieval succeeded |
 
 Use the [Poetry environment guide](environment/README.md). Python 3.14 is the first target probe, not the historical reference. Install an additional reference interpreter separately when needed; do not replace the OS Python. WP00-01 remains unchecked until environment verification and exact HEAD are recorded.
+
+## Python 3.14.4 core dependency probe (maintainer-reported)
+
+Command from modernization/environment:
+
+```bash
+poetry run python -m pip install --dry-run --ignore-installed \
+    --report diagnostics/py314-required.json -r ../../dependencies/required.txt
+```
+
+Result: pip printed "Would install" without errors and selected wheel metadata for 33 packages. Exact exit code and local HEAD were not supplied. No packages were installed by this dry run. The report remains local; the following is the sanitized version snapshot from the supplied terminal output, not a supported lockfile:
+
+```text
+PyYAML==6.0.4
+PythonWebHDFS==0.2.3
+astor==0.8.1
+certifi==2026.11.20
+charset-normalizer==3.5.3
+cloudpickle==3.1.3
+colorama==0.4.6
+filelock==3.11.0
+idna==3.20
+joblib==1.6.0
+json-tricks==3.17.3
+narwhals==2.30.0
+numpy==2.5.5
+nvidia-ml-py==13.615.71
+packaging==26.4
+pandas==3.1.2
+prettytable==3.19.0
+psutil==7.2.2
+python-dateutil==4.0.0
+requests==2.34.2
+responses==0.26.3
+schema==0.7.8
+scikit-learn==1.9.1
+scipy==1.18.1
+simplejson==4.3.0
+threadpoolctl==3.8.0
+tqdm==4.70.1
+typeguard==4.1.2
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.0
+wcwidth==0.9.5
+websockets==17.4
+```
+
+Interpretation: no core resolver blocker observed on this platform/interpreter. Actual wheel installation, pip check, NNI source import, package build, optional extras, reference interpreter and runtime behavior remain unverified. WP00-03 remains open. No dependency bounds changed.
 
 ## Finding record template
 
@@ -54,4 +104,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: create the Poetry environment using /usr/bin/python3.14, record HEAD and platform details, then run the dependency resolution probe per [environment guide](environment/README.md).
+Next action: record local HEAD and platform, install the resolved core dependencies in the isolated 3.14 environment, run pip check and a source-only NNI import; then proceed with WP00-04 deep static audit. Defer additional interpreter setup until required by baseline comparison.
