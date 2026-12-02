@@ -18,7 +18,7 @@ Restore local CPU experiment configuration, scheduling, trial/dispatcher communi
 | F02-04 | STATIC | [serializer.py](../nni/common/serializer.py) uses cloudpickle, json_tricks and introspection. |
 | F02-05 | STATIC | [launcher.py](../nni/experiment/launcher.py) passes sys.executable and starts packaged manager. |
 | F02-06 | HYPOTHESIS | Changes in annotation evaluation, WebSocket APIs, process lifecycle and serialization can cause runtime regressions. |
-| F02-07 | REPRODUCED | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). Controlled upgrade to typeguard 4.6.0 restored source import; config regression tests pending. See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
+| F02-07 | REPRODUCED | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). Controlled upgrade to typeguard 4.6.0 restored source import; all five existing configuration/search-space regression tests passed on 3.14.4. See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
 
 ## Deep audit additions
 
@@ -40,6 +40,10 @@ Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields
 - [ ] WP02-05: Test stop, resume/recovery, intermediate metrics, trial failures, cancellation and cleanup; assert no orphan processes or port leaks.
 - [ ] WP02-06: Validate CLI and Python API equivalence for basic experiment lifecycle and config compatibility.
 
+## Initial config regression result
+
+2026-12-02: existing test_config_base.py, test_exp_config.py and test_search_space.py passed all 5 tests in 0.74s with Python 3.14.4, Typeguard 4.6.0, pytest 9.2.0. One PytestCollectionWarning for helper class TestConfig (constructor); no failed tests. Command and details in [WP00](WP00-audit.md#configuration-regression-baseline-2026-12-02). No source changes. WP02-01 stays open for broader type-validation coverage and clean installation across supported interpreters; do not weaken checks or suppress the warning merely for clean output.
+
 ## Existing test entry points
 
 `test/ut/experiment/test_config_base.py`, `test_exp_config.py`, `test_search_space.py`, `test_experiment.py`; `test/ut/sdk/test_serializer.py`, `test_ws_channel.py`, `test_msg_dispatcher.py`, `test_trial.py`, `test_trial_command_channel.py`.
@@ -58,4 +62,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: with successful F02-07 probe, collect existing config tests (test_config_base.py, test_exp_config.py, test_search_space.py). Inspect test/pytest.ini: coverage options require pytest-cov; override addopts for focused diagnostic runs. test_builtin_tuners.py imports optional backends eagerly; defer that broad suite until dependencies are audited. Do not mark F02-07 resolved until regression evidence exists.
+Next action: configuration baseline passed; coordinate narrow Typeguard dependency PR with WP01, then focus on pure HPO utility tests and CLI import probe. Broader configuration regression and installed-wheel testing still pending.

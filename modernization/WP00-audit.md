@@ -104,6 +104,19 @@ Interpretation: no core resolver blocker observed on this platform/interpreter. 
 
 Official Python source releases listed 3.15.2 (2026-10-25) as latest stable at audit date; 3.14.10 was the latest 3.14 release listed. Keep 3.14.4 fixed for reproducing this baseline and later validate patched interpreter versions. Reference 3.11 and other interpreter/dependency combinations remain untested. See [Python source releases](https://www.python.org/downloads/source/) and [Python 3.15 changes](https://docs.python.org/3.15/whatsnew/3.15.html).
 
+## Configuration regression baseline (2026-12-02)
+
+Maintainer-reported Linux x86_64, CPython 3.14.4, Poetry environment, Typeguard 4.6.0, pytest 9.2.0, pluggy 1.7.0. From modernization/environment:
+
+```bash
+PYTHONPATH=../.. poetry run python -m pytest -o addopts="" -v \
+    ../../test/ut/experiment/test_config_base.py \
+    ../../test/ut/experiment/test_exp_config.py \
+    ../../test/ut/experiment/test_search_space.py
+```
+
+5 passed, 1 warning in 0.74s: test_good, test_bad, test_diff, test_all, test_search_space. PytestCollectionWarning at test_config_base.py:40: helper TestConfig has constructor, so not collected as test class. No test failures. Exact numeric exit code and local HEAD not provided. Existing source tested with diagnostic dependency override; no package-build/manager test. See WP02-01 and F02-07.
+
 ## Finding record template
 
 ID, status, severity, affected path and lines, source SHA, Python/platform, dependency version, reproduction command, expected vs actual, proposed fix, regression test, PR/CI evidence, remaining risks. Use one stable ID per issue; cross-link rather than duplicating records.
@@ -118,4 +131,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: finish WP00-04 via local full-tree candidate scan, classify results, collect focused config regression results and exact local HEAD/platform details. WP00-05 upstream review started (see audit report); fork comparison and wheel matrix remain open. No WP00 acceptance gate checked yet.
+Next action: finish WP00-04 via local full-tree candidate scan and classify results; collect local HEAD/platform details, focused HPO utility and CLI import probes. Config regression result recorded above. WP00-05 fork comparison and wheel matrix remain open. No WP00 acceptance gate checked yet.

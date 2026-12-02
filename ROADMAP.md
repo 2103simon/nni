@@ -59,7 +59,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Maintainer freeze confirms all 33 core dependencies installed. First reproduced runtime failure: [F02-07](modernization/WP01-packaging.md#f02-07--typeguard-import-blocker), typeguard 4.1.2 imports ast.Str removed in Python 3.14. Candidate controlled upgrade documented; no requirements or source changes.
 - 2026-12-02: Controlled typeguard 4.6.0 upgrade passed standalone import, NNI source import (999.dev0) and pip check. Freeze comparison confirms only typeguard changed. F02-07 candidate fix validated at import level; permanent bounds and config regression tests pending.
 - 2026-12-02: Deep audit pass 1 enumerated the pinned tree (2,597 entries, 897 Python files) and inspected selected HPO, runtime, CLI, build, lockfile and test sources. Added [detailed audit report](modernization/audit/2026-12-02-static-review.md) and findings F01-07–09, F02-08–11, F03-05–09, F04-05–08, F05-04–05, F06-01–02. SciPy shape and scalar-result mismatch independently reproduced at library level. Full source scan remains pending; no source or requirements changed.
-- Next: collect focused configuration test results, execute read-only full-tree candidate scan in local checkout, classify matches, then review proposed first implementation sequence in audit report. Do not start a broad dependency upgrade.
+- 2026-12-02: Existing configuration regression suite passed 5/5 on maintainer CPython 3.14.4, Typeguard 4.6.0, pytest 9.2.0 (0.74s; one expected helper-class collection warning). F02-07 candidate now passes initial behavioral tests. Original requirements still unchanged; other interpreters and clean package build not verified.
+- Next: run read-only full-tree scan, focused HPO utility tests and CLI import probe; prepare a narrow Typeguard PR after reviewing evidence. Do not start a broad dependency upgrade.
 
 ## Release definition of done
 

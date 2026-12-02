@@ -11,7 +11,7 @@ Core HPO modernization is feasible. First target probe on maintainer Linux x86_6
 - Pinned source: 767ed7f22e1e588ce76cbbecb6c6a4a76a309805; integration documentation changes only before this audit. Git tree enumeration complete (2,597 entries, 897 Python files); no tree truncation.
 - Direct selected file inspection via GitHub connector, including core configuration, launchers, channels, CLI, HPO algorithms, tracing, setup, requirements, original test harness and both npm lockfiles; examined matching source lines and relevant surrounding functions. Checked official upstream API documentation and selected Microsoft issues/requirement history.
 - Agent container cannot resolve github.com (git ls-remote failed DNS); bulk connector fetch hit call limits; code search returned zero even for known distutils imports. Thus this is a substantial targeted static pass, not an exhaustive 897-file content scan. Do not infer absence from connector search. Full local candidate scan and manual review below remain open.
-- No NNI code, wheel, manager or UI run in agent container. One independent SciPy API probe was executed there (different environment). Maintainer config tests are pending. Exact maintainer source HEAD and platform metadata remain pending.
+- No NNI code, wheel, manager or UI run in agent container. One independent SciPy API probe was executed there (different environment). Maintainer config tests subsequently passed 5/5; see WP00 for evidence. Exact maintainer source HEAD and platform metadata remain pending.
 - Status STATIC means direct source evidence (plus upstream removal/contract where cited); HYPOTHESIS means risk requiring runtime evidence; REPRODUCED reserved for actual NNI failure in recorded environment. Library-only reproductions are labeled separately. No WP task is checked merely for source inspection.
 
 ## 1. Prioritized register
@@ -114,7 +114,7 @@ References: [Node releases](https://nodejs.org/en/about/previous-releases), [nod
 
 ## 6. Tests and CI
 
-- Config tests selected after reading source: test/ut/experiment/test_config_base.py, test_exp_config.py, test_search_space.py. Existing pytest.ini adds coverage plugin flags; override addopts for focused diagnostic without coverage. No result assumed.
+- Config tests selected after reading source: test/ut/experiment/test_config_base.py, test_exp_config.py, test_search_space.py. Existing pytest.ini adds coverage plugin flags; override addopts for focused diagnostic without coverage. Subsequent maintainer result: 5 passed, 1 helper-class collection warning in 0.74s; see WP00.
 - Next dependency-light HPO tests: test/ut/sdk/test_hpo_formatting.py, test_hpo_dedup.py, test_hpo_validation.py. test_builtin_tuners.py imports optional DNGO/Hyperopt/NetworkMorphism etc. at collection, so do not equate missing extra with core HPO regression. Add small native tuner-only tests before broad suite.
 - test_ws_channel.py launches Python helper; helper/websocket_server.py imports aioconsole and uses websockets.serve; blocking stdout/read and dependent test order risk. Use bounded timeouts, fixture ownership and no orphan processes; test failure paths. Serializer suite includes multiprocessing and optional framework cases, separate tests before installing large ML stack.
 - Legacy Azure pipelines pin Python 3.7/3.9, Node 18, old build tools; GitHub workflow translation only. Propose staged GitHub Actions (not enabled yet): source tests and library matrix, manager artifact once per OS/arch, clean wheel installs + end-to-end Random/TPE, optional extras separate; Linux first, Windows/macOS next.
@@ -157,4 +157,4 @@ git grep exit 0 means matches, 1 means no matches, >1 means error. This broad re
 
 ## Handoff
 
-Maintainer configuration test results pending; no changes to original code/requirements. Proposed sequence is not implementation authorization or support certification. Remaining blockers: complete local static scan, exact local HEAD/OS details, historical reference interpreter, dependency/fork matrix, actual manager build and end-to-end runtime tests.
+Maintainer configuration test results recorded in WP00 (5 passed); no changes to original code/requirements. Proposed sequence is not implementation authorization or support certification. Remaining blockers: complete local static scan, exact local HEAD/OS details, historical reference interpreter, dependency/fork matrix, actual manager build and end-to-end runtime tests.

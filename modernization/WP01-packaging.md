@@ -25,7 +25,7 @@ Install a reproducible, correctly packaged core NNI distribution without relying
 
 ## F02-07 — Typeguard import blocker
 
-**Status:** REPRODUCED — candidate fix passed source import | **Severity:** Critical on Python 3.14 with original requirement | **Tasks:** WP01-03, WP02-01
+**Status:** REPRODUCED — candidate fix passed source import and initial configuration regression tests | **Severity:** Critical on Python 3.14 with original requirement | **Tasks:** WP01-03, WP02-01
 
 Maintainer reported on 2026-12-02: isolated CPython 3.14.4 / Linux x86_64 / pip 26.1.2; uploaded pip freeze lists all 33 core resolved packages including typeguard 4.1.2 (matches WP00 snapshot). Exact local HEAD, pip check output and exit codes not provided.
 
@@ -45,7 +45,7 @@ Proposed controlled diagnostic: preserve original freeze; install exactly typegu
 
 Maintainer executed the exact typeguard==4.6.0 install in the same Poetry environment. Install succeeded, standalone typeguard import printed "Typeguard import OK", NNI source import printed 999.dev0 and the checkout's nni/__init__.py, and pip check printed "No broken requirements found". Before/after uploaded freeze snapshots show the same 33 packages, with only typeguard changed from 4.1.2 to 4.6.0. No repository implementation or requirement changes. This isolates the first import blocker; NNI distribution metadata was not installed, so pip check does not validate the original NNI upper bound. Exact local HEAD and numeric exit codes not reported.
 
-Next: validate existing config tests before deciding permanent bounds. Do not mark resolved based on import alone.
+2026-12-02 follow-up: all five existing configuration/search-space tests passed on CPython 3.14.4 / Typeguard 4.6.0 / pytest 9.2.0 (0.74s, one helper-class collection warning). See WP00 configuration regression baseline. Candidate is ready for a narrow dependency-change PR proposal, preserving old interpreter constraints unless a support policy change is approved. Verify clean resolution and regression tests across supported interpreters before marking resolved.
 
 Permanent fix: investigate original cap history and supported Python policy, then propose interpreter-appropriate typeguard bounds based on test evidence. Regression gate: clean install, import, existing config tests plus valid/invalid nested/union annotations across supported interpreters. No requirements changes or completion until reviewed and verified.
 
@@ -84,4 +84,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: validate F02-07 configuration tests, probe CLI import F01-07 in the existing source environment, then design packaging changes with WP04. Keep original dependency file unchanged until proposed bounds reviewed.
+Next action: propose tested interpreter-appropriate Typeguard bounds in a narrow PR; first probe CLI import F01-07 separately in the existing source environment. Keep original dependency file unchanged until proposed bounds reviewed.
