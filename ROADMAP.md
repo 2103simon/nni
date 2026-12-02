@@ -65,7 +65,7 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: PR #1 fresh Poetry environment validation at c271649a: CPython 3.14.4, all 33 requirements installed automatically including Typeguard 4.6.0, pip check passed, 14 tests passed with 2 known warnings in 0.91s. No dependency override. See WP01. Not a built wheel.
 - 2026-12-02: PR #1 reference CPython 3.11.15 selected Typeguard 4.1.2, source import passed, 14 tests passed with 2 known warnings in 1.42s. 37-package freeze compared to fresh 3.14; only Typeguard/NumPy/SciPy differ. Python 3.12.13 also available. F03-10 warning reproduced on both interpreters. 3.11 pip check output pending.
 - 2026-12-02: Maintainer reported final check done and merged [PR #1](https://github.com/2103simon/nni/pull/1); GitHub confirms merge commit 37f01503e3303ec5ddc422c993ef81049f5f7012 on modernization/python-compatibility. F02-07 resolved for tested source-level 3.14.4/3.11.15 scope; 3.11 pip check raw output not supplied. No full support certification.
-- Next: independent CLI metadata migration PR (F01-07), GridSearch fix, native tuner tests and build-toolchain work. Remaining matrix/wheel/end-to-end gates open.
+- Next: review and test F01-07 distribution metadata migration (topic fix/distribution-metadata), then GridSearch fix, native tuner tests and build-toolchain work. Remaining matrix/wheel/end-to-end gates open.
 
 ## Release definition of done
 
