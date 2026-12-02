@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
 
-**Status:** OPEN | **Initialized:** 2026-12-02 | **Dependencies:** WP00; coordinate WP01/WP02
+**Status:** IN PROGRESS | **Initialized:** 2026-12-02 | **Dependencies:** WP00; coordinate WP01/WP02
 
 ## Objective and scope
 
@@ -47,6 +47,10 @@ Both lockfiles use lockfileVersion 2.
 
 No system Node/npm installed on maintainer machine; native build and UI have not run. Preserve React 17 UI behavior initially; no React rewrite. Reference [Node releases](https://nodejs.org/en/about/previous-releases), [audit report](audit/2026-12-02-static-review.md).
 
+## Phase 2 decomposition
+
+[Build plan B00–B09](build/README.md) refines WP04: B02 isolated verified Node 24 LTS candidate, B03 manager/native SQLite, B04 WebUI, B06 staging, B07 installed wheel and B08 live dashboard checks. B00 inventories platform/compiler prerequisites first. Exact Node patch and dependency changes pending evidence; no npm build or install executed yet. Preserve UI and manager behavior.
+
 ## Checklist
 
 - [ ] WP04-01: Audit both package manifests/lockfiles, Node LTS compatibility, node-gyp Python requirements, SQLite ABI/prebuilds, architecture and asset build scripts. Record actual resolved versions and risks.
@@ -71,4 +75,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: review npm dependency chains and checksum/asset staging, design controlled manager build using supported Node and compatible native dependencies. Actual build is not yet verified.
+Next action: [B00 baseline](build/B00.md), then [B02 verified Node toolchain](build/B02.md); manager and UI separate builds. Actual build not yet verified.

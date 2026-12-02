@@ -93,6 +93,10 @@ New tests cover actual metadata discovery, missing metadata, CLI version output 
 
 Maintainer merged [PR #2](https://github.com/2103simon/nni/pull/2); verified GitHub merge commit e6eec33297efd94c7e7096e73f5767b94070d47b. Source CLI import/help and focused regression tests passed on Python 3.11 and 3.14 as reported above. Installed-wheel version reporting, Python 3.7 backport and real legacy remote handshake remain open. No broader support claim.
 
+## Phase 2 decomposition
+
+[Build plan B00–B09](build/README.md) refines WP01 tasks. B00 inventory, B05 backend, B06 staging and B07 wheel/isolated install are direct packaging deliverables; B02–B04 supply verified JavaScript assets. Keep root Setuptools backend separate from Poetry harness. No old build pins installed, no wheel yet. Parent checklist remains open until actual acceptance criteria met.
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.
@@ -116,4 +120,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #2 merged; continue build/wheel work in WP01 after coordinating WP04. F03-10 GridSearch fix tracked in WP03. Remaining interpreter, wheel and end-to-end gates open.
+Next action: [B00 baseline](build/B00.md), then B05 backend work independently of B02–B04; converge at B06/B07. PR #5 merged; 47-case source regression baseline retained.

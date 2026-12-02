@@ -58,6 +58,10 @@ F01-07 candidate migration uses stdlib distribution metadata (backport for Pytho
 
 `test/ut/experiment/test_config_base.py`, `test_exp_config.py`, `test_search_space.py`, `test_experiment.py`; `test/ut/sdk/test_serializer.py`, `test_ws_channel.py`, `test_msg_dispatcher.py`, `test_trial.py`, `test_trial_command_channel.py`.
 
+## Phase 2 dependency
+
+[B08 end-to-end HPO and dashboard](build/B08.md) refines WP02 lifecycle tasks, gated by [B07 installed wheel](build/B07.md). Source-only 47-case regression baseline is not an end-to-end result. Broader serialization and manager protocol checks remain open.
+
 ## Exit criteria
 
 Framework-independent end-to-end tests pass on agreed target versions with stored results, deterministic assertions (no stochastic optimum guarantee), bounded timeouts and cleanup. Record failure paths and UI/API checks with WP04.

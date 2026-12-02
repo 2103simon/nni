@@ -23,12 +23,16 @@ Provisional compatibility matrix: ordinary CPython 3.11 (reference), 3.12–3.15
 | WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | IN PROGRESS | — | Reproducible baseline and prioritized file-level findings |
 | WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | IN PROGRESS | WP00 | Clean wheel/install/import on target environments |
 | WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | OPEN | WP01; manager build from WP04 | Local CPU experiments pass end to end |
-| WP03 | [HPO algorithms](modernization/WP03-hpo.md) | OPEN | WP02 | Prioritized tuners verified with behavioral tests |
-| WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | OPEN | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
+| WP03 | [HPO algorithms](modernization/WP03-hpo.md) | IN PROGRESS | WP02 | Prioritized tuners verified with behavioral tests |
+| WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | IN PROGRESS | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
 | WP05 | [CI, releases and maintenance](modernization/WP05-ci-maintenance.md) | OPEN | starts alongside WP00; release gate depends on WP01–04 | CI matrix and documented support/release process |
 | WP06 | [Deferred and optional features](modernization/WP06-optional-features.md) | DEFERRED | Core milestone | Individually approved and tested optional integrations |
 
 WP04's minimal manager build is required before WP02 end-to-end testing; full UI validation follows. WP05 starts early so failures and fixes are reproducible.
+
+## Phase 2 build sub-packages
+
+See [build infrastructure plan](modernization/build/README.md) for B00–B09, each with a separate living document, parent task links, dependency gates, scope, deliverables and acceptance criteria. B00 baseline first, B01 core CI, B02–B04 Node/manager/UI, B05 backend (can proceed independently), B06 asset staging, B07 wheel, B08 end-to-end HPO and B09 CI/matrix. These refine existing WPs; they do not replace them or imply certification.
 
 ## Milestones
 
@@ -72,7 +76,9 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Maintainer reports PR #4 regression suite passes on both Python 3.11 and 3.14 (41 passed, 1 warning each). Separate one-record categorical TPE diagnostic reproduced F03-08: second generate_parameters call fails at tpe_tuner.py:322, np.bincount(above, weights, size), with TypeError for float64 to int64 safe casting. Interpreter for separate probe not explicitly identified. No production changes in PR #4.
 - 2026-12-02: Maintainer merged [PR #4](https://github.com/2103simon/nni/pull/4); GitHub confirms merge aea7d4ddd82eb4ca4b609ae465f33c42c9407d37. Dependency-light suite (41 tests on each interpreter) integrated. F03-09 addressed for the four tested native tuners; broader optional/core coverage remains open.
 - 2026-12-02: Maintainer reports PR #5 passed 47 tests, 1 warning on each of Python 3.11 and 3.14. Six F03-08 regression cases include the reported one-record categorical failure. Candidate validated for tested scope; exact warning text, timings, local HEAD and command not repeated.
-- Next: maintainer review/integration of PR #5, then packaging and manager build. Remaining matrix/wheel/end-to-end gates open.
+- 2026-12-02: Maintainer merged [PR #5](https://github.com/2103simon/nni/pull/5); verified merge c0bc7d95aa669b56c20faa9b81cac4c6134f7288. F03-08 resolved for tested categorical history scope; 47 tests passed on each of Python 3.11 and 3.14 as reported.
+- 2026-12-02: Maintainer agreed to split build infrastructure into smaller packages; added B00–B09 plan and individual working documents. Node 24 LTS candidate, setuptools backend retained, separate Poetry harness and explicit asset staging; no exact toolchain pin or production edits yet.
+- Next: B00 inventory, then B01 core regression CI and B02 verified toolchain; remaining build and end-to-end gates open.
 
 ## Release definition of done
 

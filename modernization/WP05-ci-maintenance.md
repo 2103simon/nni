@@ -24,6 +24,10 @@ See [audit report](audit/2026-12-02-static-review.md). No CI workflow added/enab
 
 - STATIC F05-06: local scan identified test/vso_tools/interim_patch.py:1–12 rewriting installed torch distutils imports, pip_use_prefix.py:31 and unpack_dependencies.py:39 historical workarounds. Review applicability before reuse; do not patch installed third-party source or reproduce old CI hacks by default.
 
+## Phase 2 decomposition
+
+[B01](build/B01.md) automates existing 47-case source regression suite on Linux 3.11/3.14 before larger build changes; [B09](build/B09.md) incrementally automates validated build, installed-wheel and end-to-end gates and expands verified matrix. No workflow enabled by this planning commit. Keep CI build-only, least privilege and no release secrets.
+
 ## Checklist
 
 - [ ] WP05-01: Design minimal GitHub Actions workflow for baseline and target versions, with least-privilege permissions, no secrets for untrusted PRs and isolated builds; propose before enabling.
@@ -48,4 +52,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: design baseline CI in coordination with WP00.
+Next action: [B01 regression CI](build/B01.md) after B00 inventory, then incrementally expand with B09.
