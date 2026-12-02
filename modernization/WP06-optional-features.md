@@ -30,6 +30,8 @@ These are investigation areas, not confirmed failures. Relevant starting paths: 
 
 See [audit report](audit/2026-12-02-static-review.md). Deferred feature status unchanged.
 
+- STATIC F06-03: local scan found examples/nas/legacy/textnas/retrain.py:15,36,196–221 importing distutils.util.strtobool and legacy TensorFlow tf.layers/tf.contrib in examples/trials/ga_squad, weight_sharing/ga_squad and mnist-nested-search-space. Preserve legacy examples; document supported versions or migrate independently. PPO util.py:102 also uses tf.layers.flatten. Additional private torch._C calls/annotations in NAS graph converter/op_def, compression and test paths extend F06-01; not all matches are runtime calls.
+
 ## Checklist
 
 - [ ] WP06-01: Inventory optional dependencies, feature owners and tests; ensure optional imports do not prevent core HPO startup.

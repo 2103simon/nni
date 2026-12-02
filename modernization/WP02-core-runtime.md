@@ -31,6 +31,12 @@ Restore local CPU experiment configuration, scheduling, trial/dispatcher communi
 
 Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields(), but validate_type iterates raw dataclasses.fields(). Use resolved hints consistently only if tests demonstrate mismatch; test actual Optional, Union, nested valid/invalid config and ensure validation is not weakened. Serializer tests must distinguish pure serialization from PyTorch/multiprocessing-dependent cases (test_serializer.py:270–271). See [full audit](audit/2026-12-02-static-review.md).
 
+## Local scan follow-up
+
+- F02-10 additional static sites: nni/tools/nni_manager_scripts/launch_trial_keeper.py:78 and test/ut/tools/nnictl/test_kill_command.py:110 use preexec_fn=os.setpgrp; test_kill_command.py:41,87 uses multiprocessing.Process. Include process-group and start-method tests; Metis multiprocessing.dummy is a thread pool, not affected by process start-method change.
+- HYPOTHESIS F02-12: nni/contrib/training_service/typehint.py:20 iterates raw typ.__annotations__ for nested TypedDict validation. Test actual nested commands and Literal types under deferred annotations; only migrate to resolved hints if needed. Contrib service is not the first local HPO path.
+- STATIC F02-13: nni/tools/trial_tool/trial.py:71 extracts trial code tar archive. Python 3.14 default extraction filter change warrants valid archive and rejected unsafe archive tests; do not disable safe filtering to preserve legacy behavior.
+
 ## Checklist
 
 - [ ] WP02-01: Validate configuration and search-space behavior (nested types, invalid inputs, defaults, YAML/JSON); resolve typeguard and annotation compatibility with targeted tests.
@@ -62,4 +68,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: configuration baseline passed; coordinate narrow Typeguard dependency PR with WP01, then focus on pure HPO utility tests and CLI import probe. Broader configuration regression and installed-wheel testing still pending.
+Next action: config and HPO utility baselines passed; coordinate Typeguard PR and separate CLI metadata PR with WP01. Broader configuration, serialization, installed-wheel and manager testing remain pending.

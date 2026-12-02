@@ -117,6 +117,44 @@ PYTHONPATH=../.. poetry run python -m pytest -o addopts="" -v \
 
 5 passed, 1 warning in 0.74s: test_good, test_bad, test_diff, test_all, test_search_space. PytestCollectionWarning at test_config_base.py:40: helper TestConfig has constructor, so not collected as test class. No test failures. Exact numeric exit code and local HEAD not provided. Existing source tested with diagnostic dependency override; no package-build/manager test. See WP02-01 and F02-07.
 
+## HPO utility and CLI baseline (2026-12-02)
+
+Maintainer CPython 3.14.4, Typeguard 4.6.0, pytest 9.2.0, pluggy 1.7.0. From modernization/environment:
+
+```bash
+PYTHONPATH=../.. poetry run python -m pytest -o addopts="" -v \
+    ../../test/ut/sdk/test_hpo_formatting.py \
+    ../../test/ut/sdk/test_hpo_dedup.py \
+    ../../test/ut/sdk/test_hpo_validation.py
+PYTHONPATH=../.. poetry run python -c "import nni.tools.nnictl.nnictl; print('CLI import OK')"
+```
+
+HPO: 8 passed, 1 warning in 2.10s (formatting, deformatting, resuming, activate, dedup_finite, dedup_infinite, dedup_nested, hpo_utils). F03-10: RuntimeWarning invalid value encountered in scalar multiply in gridsearch_tuner.py:267; test passes. CLI: ModuleNotFoundError: No module named 'pkg_resources' in nnictl.py:7 (F01-07). Numeric exit codes and exact local HEAD not provided. Total initial existing tests passed: 13 across two invocations; no end-to-end trials.
+
+## Full pinned-tree candidate scan (2026-12-02)
+
+Maintainer ran the shorter git grep command from the preceding chat against source SHA 767ed7f22e1e588ce76cbbecb6c6a4a76a309805, exit 0. Uploaded candidate inventory independently counted: 163 nonempty matching lines in 53 unique paths. Counts by area: nni/ 96, test/ 32, examples/ 31, setup.py 3, setup_ts.py 1. No personal paths or raw diagnostic file committed. Scan covers tracked Python, stub, shell and YAML files and Dockerfile for selected regex patterns. It is not a full AST/import-aware audit; the shorter regex differs from section 8 of the initial audit. Absence of a match does not establish compatibility.
+
+| Candidate group | Classification / owner |
+| --- | --- |
+| pkg_resources in nnictl.py, trial_keeper.py, trial_runner.py | F01-07: CLI reproduced; trial paths static |
+| setup.py:57–59 distutils | F01-02, WP01 |
+| setup_ts.py:166 extractall | F04-07, WP04 |
+| GP/Metis minimize calls | F03-05/06, WP03; comment matches not failures |
+| Metis multiprocessing.dummy.Pool; PPO multiprocessing.cpu_count | Benign for process start-method change; threads/CPU count, not subprocess launch |
+| networkmorphism layer_transformer.py:214 np.ptp | Public function, not removed ndarray.ptp method; no patch |
+| config internal.py get_type_hints | F02-01; existing config tests passed |
+| contrib/training_service/typehint.py:20 raw __annotations__ | F02-12, hypothesis for deferred annotations; inspect nested TypedDict validation |
+| experiment/launcher.py:182, launch_trial_keeper.py:78, trial_keeper.py:98, test_kill_command.py:110 preexec_fn | F02-10; process groups, shutdown tests |
+| trial.py:71 tar.extractall | F02-13, Python 3.14 extraction filter behavior; preserve security |
+| web_channel.py:29 get_event_loop | F02-08, WP02 |
+| torch._C/private APIs in common/NAS/compression and tests | F06-01, deferred; distinguish docstrings/version references from real calls |
+| PPO tf.layers, legacy example tf.layers/tf.contrib and TextNAS distutils.util.strtobool | F06-02/03, optional integrations/examples |
+| serializer and kill-command multiprocessing tests | F02-10, WP02; default start method and cleanup checks |
+| test/vso_tools/interim_patch.py:1–12; pip_use_prefix.py:31; unpack_dependencies.py:39 | F05-06 legacy CI patch/helpers; inspect before reuse |
+
+No removed NumPy aliases or additional core pkg_resources imports were returned by this particular scan. The regex also matches torch.__version__, docstrings, comments, and ordinary TensorFlow minimize calls; not all 163 matches are actionable. WP00-04 local candidate inventory substep verified; broader alias-aware scanning, manual source/TS review and runtime verification remain open. See owning WPs.
+
 ## Finding record template
 
 ID, status, severity, affected path and lines, source SHA, Python/platform, dependency version, reproduction command, expected vs actual, proposed fix, regression test, PR/CI evidence, remaining risks. Use one stable ID per issue; cross-link rather than duplicating records.
@@ -131,4 +169,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: finish WP00-04 via local full-tree candidate scan and classify results; collect local HEAD/platform details, focused HPO utility and CLI import probes. Config regression result recorded above. WP00-05 fork comparison and wheel matrix remain open. No WP00 acceptance gate checked yet.
+Next action: review narrow Typeguard PR, then CLI metadata migration; preserve current environment and test direct native tuners. Full pinned-tree regex inventory classified; remaining alias-aware audit, local HEAD/platform details, reference interpreter, dependency/fork matrix and manager testing still open.

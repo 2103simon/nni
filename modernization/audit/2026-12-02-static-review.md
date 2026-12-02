@@ -146,6 +146,10 @@ wc -l modernization/environment/diagnostics/static-candidates.txt
 
 git grep exit 0 means matches, 1 means no matches, >1 means error. This broad regex is a triage tool; includes benign matches, misses aliases/dynamic accesses and is not exhaustive proof. Follow with AST/import-aware scanning, manual review of all core runtime/algorithm paths and targeted runtime tests. Consider running Ruff PYI/UP/NPY rules as a separate read-only report (no auto-fix) after approval. Inspect/sanitize diagnostic file before sharing; do not commit raw logs. Record count, actual exit code and source SHA. Add finding IDs for actionable matches in owning WPs; close WP00-04 only after coverage review.
 
+### Follow-up: local scan and runtime probes
+
+2026-12-02: maintainer executed shorter pinned-tree regex scan successfully (exit 0; 163 matching lines, 53 paths). Classified inventory and limitations in [WP00](../WP00-audit.md#full-pinned-tree-candidate-scan-2026-12-02). HPO utility tests passed 8/8, with zero-sigma GridSearch warning F03-10. CLI import reproduced F01-07 missing pkg_resources. These are new runtime observations, not full support certification. Additional candidate findings F02-12/13, F05-06, F06-03 in owning WPs. No raw scan committed.
+
 ## 9. Proposed implementation sequence (review before patching)
 
 1. Complete local scan and capture config results; establish reference interpreter and use existing 3.14 diagnostic environment. No extra interpreter installation required today.
@@ -157,4 +161,4 @@ git grep exit 0 means matches, 1 means no matches, >1 means error. This broad re
 
 ## Handoff
 
-Maintainer configuration test results recorded in WP00 (5 passed); no changes to original code/requirements. Proposed sequence is not implementation authorization or support certification. Remaining blockers: complete local static scan, exact local HEAD/OS details, historical reference interpreter, dependency/fork matrix, actual manager build and end-to-end runtime tests.
+Maintainer configuration test results recorded in WP00 (5 passed); no changes to original code/requirements. Proposed sequence is not implementation authorization or support certification. Remaining blockers: alias-aware/manual audit beyond completed local regex scan, exact local HEAD/OS details, historical reference interpreter, dependency/fork matrix, actual manager build and end-to-end runtime tests.

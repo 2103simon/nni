@@ -29,6 +29,14 @@ Independent library probe in agent container (CPython 3.13.5, SciPy 1.17.0, NumP
 
 First-wave tests: Random, GridSearch, Batch, native TPE (seeded sampling + post-warmup), Evolution, RegularizedEvolution, Hyperband and Medianstop; GP/Metis next; optional dependency-backed tuners independently. No blanket support claim or removal.
 
+## HPO utility regression baseline and F03-10
+
+2026-12-02: maintainer CPython 3.14.4 / Typeguard 4.6.0 / NumPy 2.5.5 / SciPy 1.18.1 (previous freeze), pytest 9.2.0: 8 existing tests passed in 2.10s. See WP00 for exact command. One RuntimeWarning from gridsearch_tuner.py:267 during test_dedup_finite.
+
+F03-10 — REPRODUCED warning, not proven incorrect trial result: test/ut/sdk/test_hpo_dedup.py finite_space includes normal [1,0]. GridSearch _init_grid tests CDF endpoints 0 and 1 via _less and _cdf_inverse. erfinv(+/-1) is infinite; zero sigma times infinity yields NaN. Candidate: in _cdf_inverse, return spec.mu immediately for normal_distributed with sigma == 0 (including log-transformed normal before deformatting). No source patch yet; test positive sigma endpoints, degenerate normal/lognormal and quantized cases, finite exhaustion and warnings-as-errors in targeted test. Not specific to Python 3.14; preserve numerical semantics.
+
+Local candidate scan found np.ptp in networkmorphism layer_transformer.py:214; public np.ptp is distinct from removed ndarray.ptp, no fix. Metis multiprocessing.dummy.Pool uses threads. No removed NumPy aliases returned by this regex; not exhaustive.
+
 ## Checklist
 
 - [ ] WP03-01: Audit `nni/common/hpo_utils/`, `nni/mutable/`, parameter expressions, deduplication and formatting for numeric/API changes. Acceptance: search-space validation, nested/conditional spaces, discrete and continuous distributions and metric modes tested.
@@ -55,4 +63,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: run dependency-light existing HPO formatting/dedup/validation tests, add direct core tuner tests; reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
+Next action: add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup); separately fix F03-10 with targeted regression and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.

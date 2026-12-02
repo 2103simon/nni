@@ -22,6 +22,8 @@ Build a repeatable test and release pipeline that detects compatibility regressi
 
 See [audit report](audit/2026-12-02-static-review.md). No CI workflow added/enabled yet.
 
+- STATIC F05-06: local scan identified test/vso_tools/interim_patch.py:1–12 rewriting installed torch distutils imports, pip_use_prefix.py:31 and unpack_dependencies.py:39 historical workarounds. Review applicability before reuse; do not patch installed third-party source or reproduce old CI hacks by default.
+
 ## Checklist
 
 - [ ] WP05-01: Design minimal GitHub Actions workflow for baseline and target versions, with least-privilege permissions, no secrets for untrusted PRs and isolated builds; propose before enabling.
