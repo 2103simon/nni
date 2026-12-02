@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
 
-**Status:** OPEN | **Initialized:** 2026-12-02 | **Dependencies:** Starts alongside WP00; final gate WP01–04
+**Status:** IN PROGRESS | **Initialized:** 2026-12-02 | **Dependencies:** Starts alongside WP00; final gate WP01–04
 
 ## Objective and scope
 
@@ -26,7 +26,7 @@ See [audit report](audit/2026-12-02-static-review.md). No CI workflow added/enab
 
 ## Phase 2 decomposition
 
-[B01](build/B01.md) automates existing 47-case source regression suite on Linux 3.11/3.14 before larger build changes; [B09](build/B09.md) incrementally automates validated build, installed-wheel and end-to-end gates and expands verified matrix. No workflow enabled by this planning commit. Keep CI build-only, least privilege and no release secrets.
+[B01](build/B01.md) automates existing 47-case source regression suite on Linux 3.11/3.14 before larger build changes; [B09](build/B09.md) incrementally automates validated build, installed-wheel and end-to-end gates and expands verified matrix. B01 topic introduces a dedicated source-only workflow, limited to modernization PRs and integration pushes; action SHAs, permissions and validation gates in B01. CI results not yet verified. Keep CI build-only, least privilege and no release secrets.
 
 ## Checklist
 
@@ -52,4 +52,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: [B01 regression CI](build/B01.md) after B00 inventory, then incrementally expand with B09.
+Next action: validate [B01 regression CI](build/B01.md) locally and on both hosted jobs; then incrementally expand with B09.

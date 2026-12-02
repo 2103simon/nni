@@ -79,7 +79,7 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 - 2026-12-02: Maintainer merged [PR #5](https://github.com/2103simon/nni/pull/5); verified merge c0bc7d95aa669b56c20faa9b81cac4c6134f7288. F03-08 resolved for tested categorical history scope; 47 tests passed on each of Python 3.11 and 3.14 as reported.
 - 2026-12-02: Maintainer agreed to split build infrastructure into smaller packages; added B00–B09 plan and individual working documents. Node 24 LTS candidate, setuptools backend retained, separate Poetry harness and explicit asset staging; no exact toolchain pin or production edits yet.
 - 2026-12-02: B00 inventory verified at aa76c08b: clean Linux x86_64 Ubuntu 26.04, glibc 2.43, GCC/G++ 15.2.0, Make 4.4.1, curl 8.18.0, Poetry 2.4.1, 830 GB free; no Node/npm. Existing 3.11/3.14 envs retained. Chosen separate sibling worktree for future builds (not yet created). See [B00](modernization/build/B00.md).
-- Next: B01 core regression CI and B02 verified toolchain; remaining build and end-to-end gates open.
+- Next: validate B01 topic ci/core-python-regressions: same 47-case runner locally and on two GitHub Actions jobs (3.11/3.14), then B02 verified toolchain. Remaining build and end-to-end gates open.
 
 ## Release definition of done
 
