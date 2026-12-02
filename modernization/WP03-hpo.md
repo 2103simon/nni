@@ -49,6 +49,29 @@ Acceptance: new nine cases and previous 20 selected regression cases pass on exi
 
 Maintainer merged [PR #3](https://github.com/2103simon/nni/pull/3); verified merge 74ec5a102ca68d39f3b4204c8e106e7bfc219809. The reported 29 passing tests on each interpreter cover zero-variance inverse CDF and finite grids; no wider tuner support claim. Full native tuner and end-to-end gates remain open.
 
+### Native HPO regression suite — topic test/native-hpo-regressions
+
+WP03-02/03, F03-09: add dependency-light test/ut/sdk/test_native_hpo_tuners.py with 12 cases: seeded Random and mixed domain/serialization checks; Random and GridSearch finite nested enumeration/exhaustion; continuous GridSearch subdivision; Batch enumeration and completed-trial import; native TPE minimization/maximization with real model functions wrapped to prove post-startup execution, fixed seed, scalar/dict feedback; conditional import and active-only history; best/worst/mean constant liar concurrent feedback and failed-trial cleanup. No optimizer convergence guarantee, production changes, dependencies, skips or suppression of RuntimeWarnings. Existing broad optional-backend test file retained unchanged. Batch dictionaries follow documented supported behavior; generic validation currently logs a false-positive error for non-nested dict choices (not a test failure or corrected in this PR).
+
+Acceptance: 12 new tests plus prior 29 pass on 3.11.15 and 3.14.4 using -W error::RuntimeWarning. Local target execution pending. Other native algorithms, statistical quality, process lifecycle and end-to-end trials remain separate. Upstream broad test_builtin_tuners.py already includes basic Random/Grid/TPE tests but eagerly imports optional backends; do not remove it.
+
+F03-08 diagnostic follow-up: in agent CPython 3.13.5 / NumPy 2.3.5, np.bincount(np.asarray([]), np.ones(0), 3) reproduced TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'safe'. NNI split_history returns np.asarray(above) without dtype; for n_startup_jobs=1, first completed categorical trial may leave above empty (n_below=1). This is a library-level reproduction, not yet NNI runtime evidence. Run independent diagnostic on target environments:
+
+```bash
+PYTHONPATH=../.. poetry run python - <<'PY'
+from nni.algorithms.hpo.tpe_tuner import TpeTuner
+
+tuner = TpeTuner(seed=123, tpe_args={'n_startup_jobs': 1, 'constant_liar_type': None})
+tuner.update_search_space({'x': {'_type': 'choice', '_value': ['a', 'b', 'c']}})
+params = tuner.generate_parameters(0)
+tuner.receive_trial_result(0, params, 1.0)
+tuner.trial_end(0, True)
+print(tuner.generate_parameters(1))
+PY
+```
+
+Record actual output. This probe is separate from the 41-case suite, not a skipped or xfailed regression. If reproduced, add failing regression plus narrowly scoped fix in a separate PR. Also audit zero-sigma TPE density and other advanced argument boundaries separately; no speculative implementation changes.
+
 ## Checklist
 
 - [ ] WP03-01: Audit `nni/common/hpo_utils/`, `nni/mutable/`, parameter expressions, deduplication and formatting for numeric/API changes. Acceptance: search-space validation, nested/conditional spaces, discrete and continuous distributions and metric modes tested.
@@ -75,4 +98,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #3 merged; add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
+Next action: validate 12 new native HPO tests and prior 29 on both reference/target environments; run separate F03-08 diagnostic, record outcome; then reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
