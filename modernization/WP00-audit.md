@@ -173,4 +173,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: review narrow Typeguard PR, then CLI metadata migration; preserve current environment and test direct native tuners. Full pinned-tree regex inventory classified; remaining alias-aware audit, local HEAD/platform details, full reference validation, dependency/fork matrix and manager testing still open.
+Next action: initial five PRs merged; 47 focused cases passed on 3.11 and 3.14. Local platform and HEAD inventory recorded in [B00](build/B00.md). Full pinned-tree regex inventory classified; remaining alias-aware audit, broader interpreter/dependency/fork matrix and manager testing still open. B01 core regression CI next.
