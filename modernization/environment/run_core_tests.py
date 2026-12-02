@@ -21,6 +21,7 @@ TEST_FILES = (
     'test/ut/sdk/test_gridsearch_tuner.py',
     'test/ut/sdk/test_native_hpo_tuners.py',
     'test/ut/sdk/test_tpe_categorical_history.py',
+    'test/ut/tools/test_node_toolchain.py',
 )
 
 
