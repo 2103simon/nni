@@ -22,7 +22,7 @@ Preserve search-space semantics and tuner behavior; prioritize self-contained al
 | F03-05 | STATIC (library-level repro) | [GP util.py:97–109](../nni/algorithms/hpo/gp_tuner/util.py#L97-L109) passes 2-D x0 to scipy.optimize.minimize and subsequently indexes scalar res.fun[0]. | x0 1-D, objective scalar, read res.fun as float; test post-warmup GP acquisition on continuous and discrete spaces, finite bounds and both metric modes. |
 | F03-06 | STATIC (library-level repro) | [Metis lib_acquisition_function.py:32–33,102–103,161–162](../nni/algorithms/hpo/metis_tuner/lib_acquisition_function.py#L32-L33) sends 2-D initial guesses in three acquisition functions. | Flatten x0; keep predictor reshapes where needed. Test expected improvement, lowest confidence, lowest mean and constrained/discrete results. |
 | F03-07 | STATIC | [BOHB bohb_advisor.py:608–633](../nni/algorithms/hpo/bohb_advisor/bohb_advisor.py#L608-L633) passes q to ConfigSpace hyperparameters, explicitly removed by ConfigSpace 1.x; config_generator.py:76–85,184–193,223–232 uses legacy accessors. | Optional integration; test quantized/log-normal/log-uniform semantics, endpoints, probabilities, PCS file loading. Do not simply remove q. |
-| F03-08 | HYPOTHESIS | [TPE tpe_tuner.py:309–326,344–353](../nni/algorithms/hpo/tpe_tuner.py#L309-L326) np.bincount with arrays from np.asarray; empty history produces float dtype unless handled elsewhere. Sparse conditional categories need tests. | Test empty/sparse conditional histories, categorical values, startup to model transition; preserve numerical behavior. No confirmed TPE failure. |
+| F03-08 | REPRODUCED | [TPE tpe_tuner.py:309–326,344–353](../nni/algorithms/hpo/tpe_tuner.py#L309-L326) np.bincount with arrays from np.asarray; empty history produces float dtype unless handled elsewhere. Maintainer reproduced TypeError at line 322 with n_startup_jobs=1, after one completed categorical trial. Sparse conditional categories need tests. | Test empty/sparse conditional histories, categorical values, startup to model transition; preserve numerical behavior. See diagnostic result below; fix not yet implemented. |
 | F03-09 | STATIC | [test_builtin_tuners.py:14–26](../test/ut/sdk/test_builtin_tuners.py#L14-L26) eagerly imports DNGO, Hyperopt, NetworkMorphism, other optional tuners. Core-only test collection can fail even when core tuners work. | Dedicated dependency-light core tests; collect optional tests separately, with explicit support/skip status. |
 
 Independent library probe in agent container (CPython 3.13.5, SciPy 1.17.0, NumPy 2.3.5): minimize with np.array([[1.,2.]]) raises ValueError "'x0' must only have one dimension."; a length-one ndarray-valued objective with 1-D x0 returns OptimizeResult.fun of type float. NNI paths and maintainer SciPy 1.18.1 were not run. See [audit report](audit/2026-12-02-static-review.md) for reproduction. [SciPy minimize contract](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize.html); [ConfigSpace migration note](https://automl.github.io/ConfigSpace/latest/).
@@ -48,6 +48,31 @@ Acceptance: new nine cases and previous 20 selected regression cases pass on exi
 ### F03-10 integration (2026-12-02)
 
 Maintainer merged [PR #3](https://github.com/2103simon/nni/pull/3); verified merge 74ec5a102ca68d39f3b4204c8e106e7bfc219809. The reported 29 passing tests on each interpreter cover zero-variance inverse CDF and finite grids; no wider tuner support claim. Full native tuner and end-to-end gates remain open.
+
+### Native HPO regression suite — topic test/native-hpo-regressions
+
+WP03-02/03, F03-09: add dependency-light test/ut/sdk/test_native_hpo_tuners.py with 12 cases: seeded Random and mixed domain/serialization checks; Random and GridSearch finite nested enumeration/exhaustion; continuous GridSearch subdivision; Batch enumeration and completed-trial import; native TPE minimization/maximization with real model functions wrapped to prove post-startup execution, fixed seed, scalar/dict feedback; conditional import and active-only history; best/worst/mean constant liar concurrent feedback and failed-trial cleanup. No optimizer convergence guarantee, production changes, dependencies, skips or suppression of RuntimeWarnings. Existing broad optional-backend test file retained unchanged. Batch dictionaries follow documented supported behavior; generic validation currently logs a false-positive error for non-nested dict choices (not a test failure or corrected in this PR).
+
+Acceptance: 12 new tests plus prior 29 pass on 3.11.15 and 3.14.4 using -W error::RuntimeWarning. 2026-12-02: maintainer reports all 41 tests passed on both Python 3.11 and 3.14, one warning each, following requested warnings-as-errors command. Exact commands, warning text, timings, exit codes and local HEAD not repeated. Main suite passed as reported. Maintainer review/merge pending. Other native algorithms, statistical quality, process lifecycle and end-to-end trials remain separate. Upstream broad test_builtin_tuners.py already includes basic Random/Grid/TPE tests but eagerly imports optional backends; do not remove it.
+
+F03-08 diagnostic follow-up: in agent CPython 3.13.5 / NumPy 2.3.5, np.bincount(np.asarray([]), np.ones(0), 3) reproduced TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'safe'. NNI split_history returns np.asarray(above) without dtype; for n_startup_jobs=1, first completed categorical trial may leave above empty (n_below=1). Initial evidence was library-level only; the maintainer subsequently ran the following independent NNI diagnostic:
+
+```bash
+PYTHONPATH=../.. poetry run python - <<'PY'
+from nni.algorithms.hpo.tpe_tuner import TpeTuner
+
+tuner = TpeTuner(seed=123, tpe_args={'n_startup_jobs': 1, 'constant_liar_type': None})
+tuner.update_search_space({'x': {'_type': 'choice', '_value': ['a', 'b', 'c']}})
+params = tuner.generate_parameters(0)
+tuner.receive_trial_result(0, params, 1.0)
+tuner.trial_end(0, True)
+print(tuner.generate_parameters(1))
+PY
+```
+
+Maintainer result (2026-12-02): first parameters {'x': 'a'}; second generate_parameters call fails through suggest -> suggest_parameter -> suggest_categorical at tpe_tuner.py:322, counts = np.bincount(above, weights, size). TypeError: Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'safe'. Exact interpreter, NumPy version, HEAD and numeric exit code for this standalone invocation not supplied. F03-08 is now REPRODUCED in NNI; do not infer reproduction on both interpreters. This probe is separate from the 41 passing cases, not a skipped or xfailed regression.
+
+Candidate separate fix: give categorical split_history arrays explicit np.intp dtype, leaving continuous history dtype/value behavior unchanged (e.g. optional dtype argument defaulting to None, passed by suggest_categorical only). Preserve prior smoothing, ordering, weights and deduplication. Regression: exact public one-record reproduction with choice and randint; valid parameter and distinct finite suggestions; cover empty good/bad partitions with positive prior weight and ensure fractional numerical history remains intact. Test both 3.11 and 3.14 with RuntimeWarnings as errors. No production patch in PR #4. Zero-sigma density and other advanced argument boundaries remain separate.
 
 ## Checklist
 
@@ -75,4 +100,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #3 merged; add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
+Next action: maintainer review/integration of PR #4 (41 passing cases on each interpreter); separate F03-08 fix after reproduced categorical failure, then packaging/manager work and GP/Metis acquisition reproduction. BOHB and optional extras remain separately tracked.
