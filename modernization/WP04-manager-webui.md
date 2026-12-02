@@ -53,7 +53,7 @@ No system Node/npm installed on maintainer machine; native build and UI have not
 
 ### F04-09 — REPRODUCED manager lockfile failure
 
-On 2026-12-02 npm 11.21.3 rejected original manager lockfile during npm ci --ignore-scripts (exit 1, EUSAGE, Missing: fsevents@2.3.3 from lock file). Chokidar 3.5.3 declares optional fsevents ~2.3.2; lockfile lacks entry. No native installation reached. See [B03.1](build/B03.md) for controlled lockfile-only reconciliation and review gates. Maintainer supplied npm-generated lockfile diff: only optional fsevents 2.3.3 added to both format-2 sections, 22 insertions; no existing dependency versions/artifacts changed. Script-free npm ci passed (697 packages, 7s, exit 0). F04-09 candidate validated, pending review/integration. Deprecation warnings tracked in B03; dedicated audit still required. No native compilation or manager build yet.
+On 2026-12-02 npm 11.21.3 rejected original manager lockfile during npm ci --ignore-scripts (exit 1, EUSAGE, Missing: fsevents@2.3.3 from lock file). Chokidar 3.5.3 declares optional fsevents ~2.3.2; lockfile lacks entry. No native installation reached. See [B03.1](build/B03.md) for controlled lockfile-only reconciliation and review gates. Maintainer supplied npm-generated lockfile diff: only optional fsevents 2.3.3 added to both format-2 sections, 22 insertions; no existing dependency versions/artifacts changed. Script-free npm ci passed (697 packages, 7s, exit 0). F04-09 RESOLVED for tested lockfile scope; PR #8 merged fd247d8, both CI checks succeeded. Deprecation warnings tracked in B03; dedicated audit still required. Normal npm ci subsequently exited 0 (695 packages, 19s), but cpu-features and ssh2 optional crypto builds both failed on Python 3.14.4 at node-gyp 9.3.0 importing distutils. SQLite 5.1.6 prebuilt downloaded; load/SQL and native fallback not verified. F04-05 REPRODUCED for these two optional paths. See B03.2; candidate node-gyp 12.4.0 aligned with selected Node's npm-bundled version and scoped sqlite3 override. TypeScript/manager build not yet run.
 
 ## Checklist
 
@@ -79,4 +79,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: review [B03.1](build/B03.md) lockfile-only PR, then normal lifecycle install, native and TypeScript probes. Actual build not yet verified.
+Next action: [B03.2](build/B03.md) validate prebuilt SQLite runtime and generate/review targeted node-gyp upgrade; then native fallback and TypeScript probes. Actual build not yet verified.
