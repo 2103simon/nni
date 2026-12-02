@@ -19,6 +19,10 @@ Install a reproducible, correctly packaged core NNI distribution without relying
 | F01-05 | STATIC | [dependencies/recommended.txt](../dependencies/recommended.txt): torch 2.0.0, torchvision 0.15.0; [dependencies/required_extra.txt](../dependencies/required_extra.txt) includes legacy optional dependencies. |
 | F01-06 | HYPOTHESIS | Old build tooling and dependency wheels may fail on target interpreters; exact failure matrix pending. |
 
+## Initial resolver evidence
+
+2026-12-02: maintainer's Python 3.14.4/Linux x86_64/pip 26.1.2 dry run of the unchanged core requirements succeeded, selecting 33 wheel candidates. See [WP00 version snapshot](WP00-audit.md#python-3144-core-dependency-probe-maintainer-reported). This narrows F01-06: no core dependency resolution failure observed; installation, build, import and optional extras still need verification. WP01-01 stays open.
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.
