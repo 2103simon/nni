@@ -51,6 +51,10 @@ No system Node/npm installed on maintainer machine; native build and UI have not
 
 [Build plan B00–B09](build/README.md) refines WP04: B02 isolated verified Node 24 LTS candidate, B03 manager/native SQLite, B04 WebUI, B06 staging, B07 installed wheel and B08 live dashboard checks. B00 inventories platform/compiler prerequisites first. B02 candidate pins Node v24.23.0/npm 11.21.3 using official published digest; standalone cold acquisition and PATH checks passed on maintainer Linux; both offline CI jobs succeeded. Actual warm-cache run passed, final CI jobs succeeded and PR #7 merged (96232f1); B02 verified for isolated Linux x86_64 toolchain. No npm build or install executed yet. Preserve UI and manager behavior.
 
+### F04-09 — REPRODUCED manager lockfile failure
+
+On 2026-12-02 npm 11.21.3 rejected original manager lockfile during npm ci --ignore-scripts (exit 1, EUSAGE, Missing: fsevents@2.3.3 from lock file). Chokidar 3.5.3 declares optional fsevents ~2.3.2; lockfile lacks entry. No native installation reached. See [B03.1](build/B03.md) for controlled lockfile-only reconciliation and review gates. No dependency or production changes yet.
+
 ## Checklist
 
 - [ ] WP04-01: Audit both package manifests/lockfiles, Node LTS compatibility, node-gyp Python requirements, SQLite ABI/prebuilds, architecture and asset build scripts. Record actual resolved versions and risks.
@@ -75,4 +79,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: [B03.1 original manager lockfile install](build/B03.md) under verified Node 24/npm 11, then targeted native and TypeScript fixes as evidence requires. Actual build not yet verified.
+Next action: [B03.1](build/B03.md) reconcile reproduced F04-09 lockfile failure using npm 11; review changes and retry script-free ci, then native and TypeScript probes. Actual build not yet verified.
