@@ -17,6 +17,10 @@ Preserve the existing dashboard and manager architecture. Rebuild and package as
 | F04-03 | STATIC | [setup_ts.py](../setup_ts.py#L43-L57) uses a private pip glibc helper. |
 | F04-04 | HYPOTHESIS | Native extensions or outdated toolchain may fail to build with modern Python or Node. Verify actual npm lockfile and platform availability. |
 
+## Local environment note
+
+2026-12-02: Maintainer reports no global node or npm on Linux x86_64. This is not yet a build blocker: setup_ts.py normally downloads and stages its own Node runtime under toolchain/node. Do not install system Node/npm solely for the initial Python audit. Review the legacy download and toolchain integrity before executing the manager build; do not treat Node 18 as a supported release target.
+
 ## Checklist
 
 - [ ] WP04-01: Audit both package manifests/lockfiles, Node LTS compatibility, node-gyp Python requirements, SQLite ABI/prebuilds, architecture and asset build scripts. Record actual resolved versions and risks.

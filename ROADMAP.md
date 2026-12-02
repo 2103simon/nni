@@ -20,7 +20,7 @@ Provisional compatibility matrix: ordinary CPython 3.11 (reference), 3.12–3.15
 
 | ID | Work package | State | Depends on | Exit gate |
 | --- | --- | --- | --- | --- |
-| WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | OPEN | — | Reproducible baseline and prioritized file-level findings |
+| WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | IN PROGRESS | — | Reproducible baseline and prioritized file-level findings |
 | WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | OPEN | WP00 | Clean wheel/install/import on target environments |
 | WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | OPEN | WP01; manager build from WP04 | Local CPU experiments pass end to end |
 | WP03 | [HPO algorithms](modernization/WP03-hpo.md) | OPEN | WP02 | Prioritized tuners verified with behavioral tests |
@@ -49,11 +49,13 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 | D004 | Minimum supported Python after modernization; legacy Python retention | Open; decide after baseline |
 | D005 | Exact packaging backend, Node LTS, dependency bounds | Open; choose using evidence |
 | D006 | Optional extras, release naming and distribution strategy | Open; maintainer approval required |
+| D007 | Poetry-managed per-interpreter local environments; keep NNI packaging independent | Adopted for local audit; [environment guide](modernization/environment/README.md) |
 
 ## Handoff log
 
 - 2026-12-02: Planning bootstrap from master commit `767ed7f22e1e588ce76cbbecb6c6a4a76a309805`. Initial source inspection identified legacy build tools, dependency bounds, annotation/typeguard handling, WebSocket runtime and Node native build risks. Direct clone previously reported unavailable; no actual build or runtime failure has been reproduced yet. No source changes planned in bootstrap.
-- Next: WP00-01 — obtain reproducible checkout and runtime access, record exact baseline; begin WP05-01 in parallel.
+- 2026-12-02: Maintainer reports local checkout on integration branch, Linux x86_64, Python 3.14.4 (/usr/bin/python3.14), Poetry 2.4.1, and no global node/npm commands. Start target-version diagnostics using the dedicated Poetry harness; reference interpreter and exact local HEAD still to be verified.
+- Next: WP00-01 — create and verify the isolated 3.14 environment, collect exact HEAD and platform details; WP00-03 — run initial dependency resolution probe. Begin WP05-01 in parallel.
 
 ## Release definition of done
 

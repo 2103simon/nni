@@ -1,0 +1,9 @@
+[project]
+name = "nni-compatibility"
+version = "0.1.0"
+description = "Isolated environments for the NNI modernization audit"
+requires-python = ">=3.11,<3.16"
+dependencies = []
+
+[tool.poetry]
+package-mode = false

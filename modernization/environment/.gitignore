@@ -1,0 +1,3 @@
+# Local Poetry configuration and diagnostic artifacts
+poetry.toml
+diagnostics/

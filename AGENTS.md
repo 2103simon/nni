@@ -17,7 +17,8 @@ Working integration branch: `modernization/python-compatibility`. Default branch
 
 - Prefer small, reviewable compatibility patches with regression tests over broad refactors. Keep unrelated fixes separate.
 - Keep the original API, configuration keys, CLI, experiment data formats, metrics, and WebUI behavior stable unless a documented, approved migration is necessary.
-- Use isolated environments and explicit interpreter paths; test clean installs and built wheels, not just imports from the checkout.
+- Use Poetry for local virtual environments via [modernization/environment/](modernization/environment/README.md), selecting an explicit interpreter per Python minor version. Keep environment creation isolated from the NNI build backend; never install project dependencies into system Python. During baseline investigation use pip inside the selected Poetry environment and record exact resolved versions; these installs are not tracked by Poetry's lockfile.
+- Test clean installs and built wheels, not just imports from the checkout. Avoid simultaneous builds from the same checkout because generated manager assets are shared. Do not commit machine-specific Poetry configuration or diagnostic logs.
 - Treat ordinary GIL-enabled CPython 3.11 as a provisional reference; test 3.12–3.15 incrementally, checking actual interpreter and dependency availability. Re-evaluate the matrix against current official release status. No support claim until CI demonstrates it. Free-threaded builds and development interpreters are exploratory only.
 - Keep core HPO independent of optional ML frameworks where practical. Validate optional integrations separately and report unsupported combinations explicitly.
 - Preserve dependency semantics; justify bounds, review transitive dependencies and licenses, and use deterministic lockfiles or test constraints where appropriate. Verify platform-specific wheels and Node assets.
