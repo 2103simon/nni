@@ -74,6 +74,14 @@ Maintainer result (2026-12-02): first parameters {'x': 'a'}; second generate_par
 
 Candidate separate fix: give categorical split_history arrays explicit np.intp dtype, leaving continuous history dtype/value behavior unchanged (e.g. optional dtype argument defaulting to None, passed by suggest_categorical only). Preserve prior smoothing, ordering, weights and deduplication. Regression: exact public one-record reproduction with choice and randint; valid parameter and distinct finite suggestions; cover empty good/bad partitions with positive prior weight and ensure fractional numerical history remains intact. Test both 3.11 and 3.14 with RuntimeWarnings as errors. No production patch in PR #4. Zero-sigma density and other advanced argument boundaries remain separate.
 
+### F03-08 candidate fix — topic fix/tpe-categorical-history
+
+Add optional dtype=None to split_history and pass np.intp only from suggest_categorical. Both categorical partitions now use platform-native integer indices even when empty. Continuous history keeps default dtype inference and fractional values. No changes to prior smoothing, ranking, weights, RNG, search-space formatting, deduplication, public tuner API or dependencies. Upstream microsoft/nni still uses untyped split_history in inspected code; no upstream patch reused.
+
+Six new cases in test/ut/sdk/test_tpe_categorical_history.py: public one-record transition for choice and randint (all finite values once, then NoMoreTrialError); empty history, empty bad group and empty good group with positive prior weight (dtype, partition contents and real categorical sampling); unchanged continuous fractional history and loss ordering. RuntimeWarnings are errors. The public choice case includes the exact reported startup/seed/category scenario. Empty partitions at gamma=0 are an internal numerical boundary test, not a new documented public argument policy.
+
+Acceptance: six new cases plus prior 41 pass on Python 3.11 and 3.14 with -W error::RuntimeWarning. Repeat the previously failing standalone diagnostic if useful; the new public choice case subsumes it. 2026-12-02: maintainer reports 47 passed, 1 warning on each of the existing Python 3.11 and 3.14 environments, following the requested regression run. All six new cases and previous 41 passed as reported. Exact command, warning text, timings, numeric exit codes and local HEAD not repeated. The expected residual warning is TestConfig collection (not independently confirmed). F03-08 candidate validated for tested scope; retain REPRODUCED until review and integration. Zero prior weight, zero-sigma TPE density and other advanced argument boundaries remain separate; no new support claim.
+
 ## Checklist
 
 - [ ] WP03-01: Audit `nni/common/hpo_utils/`, `nni/mutable/`, parameter expressions, deduplication and formatting for numeric/API changes. Acceptance: search-space validation, nested/conditional spaces, discrete and continuous distributions and metric modes tested.
@@ -100,4 +108,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #4 merged; implement separate F03-08 fix after reproduced categorical failure, then packaging/manager work and GP/Metis acquisition reproduction. BOHB and optional extras remain separately tracked.
+Next action: maintainer review/integration of PR #5 following reported 47 passing cases on each interpreter; continue packaging/manager work and GP/Metis acquisition reproduction. BOHB and optional extras remain separately tracked.

@@ -71,7 +71,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Maintainer merged [PR #3](https://github.com/2103simon/nni/pull/3); verified merge 74ec5a102ca68d39f3b4204c8e106e7bfc219809. F03-10 resolved for tested zero-variance GridSearch scope; 29 tests passed on each of 3.11 and 3.14 as reported.
 - 2026-12-02: Maintainer reports PR #4 regression suite passes on both Python 3.11 and 3.14 (41 passed, 1 warning each). Separate one-record categorical TPE diagnostic reproduced F03-08: second generate_parameters call fails at tpe_tuner.py:322, np.bincount(above, weights, size), with TypeError for float64 to int64 safe casting. Interpreter for separate probe not explicitly identified. No production changes in PR #4.
 - 2026-12-02: Maintainer merged [PR #4](https://github.com/2103simon/nni/pull/4); GitHub confirms merge aea7d4ddd82eb4ca4b609ae465f33c42c9407d37. Dependency-light suite (41 tests on each interpreter) integrated. F03-09 addressed for the four tested native tuners; broader optional/core coverage remains open.
-- Next: separate F03-08 fix and targeted regression for empty categorical history groups; continue packaging and manager build. Remaining matrix/wheel/end-to-end gates open.
+- 2026-12-02: Maintainer reports PR #5 passed 47 tests, 1 warning on each of Python 3.11 and 3.14. Six F03-08 regression cases include the reported one-record categorical failure. Candidate validated for tested scope; exact warning text, timings, local HEAD and command not repeated.
+- Next: maintainer review/integration of PR #5, then packaging and manager build. Remaining matrix/wheel/end-to-end gates open.
 
 ## Release definition of done
 
