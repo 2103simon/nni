@@ -43,7 +43,7 @@ Add a zero-sigma guard to gridsearch_tuner._cdf_inverse: for a normal-distribute
 
 New test/ut/sdk/test_gridsearch_tuner.py has nine cases: four degenerate normal/lognormal/quantized variants (endpoint and interior values, public tuner result and finite exhaustion), four positive-variance inverse-CDF variants (infinite endpoints and finite quartiles), and one mixed finite grid (six distinct combinations, constant dimensions, exhaustion). Numerical RuntimeWarnings are errors in the new test module. Existing test_dedup_finite must also pass with RuntimeWarnings treated as errors. No dependencies, public API, other tuners or warning filters in production changed.
 
-Acceptance: new nine cases and previous 20 selected regression cases pass on existing Python 3.14.4 and 3.11.15 environments; run with -W error::RuntimeWarning so the reproduced warning cannot pass unnoticed. TestConfig collection warning is unrelated and may remain. No runtime tests on the new patch yet; retain F03-10 REPRODUCED until maintainer validation and review. Full native tuner suite and end-to-end trials remain separate.
+Acceptance: new nine cases and previous 20 selected regression cases pass on existing Python 3.14.4 and 3.11.15 environments; run with -W error::RuntimeWarning so the reproduced warning cannot pass unnoticed. TestConfig collection warning is unrelated and may remain. 2026-12-02: maintainer reports 29 passed, 1 warning on both existing 3.11 and 3.14 environments, after being instructed to run the full eight-file suite with -W error::RuntimeWarning. Candidate regression gate passed as reported; actual command, warning text, timings, exit codes and local HEAD not repeated. The expected residual warning is TestConfig collection (not independently confirmed). No numerical warning failure reported. Retain F03-10 REPRODUCED with validated candidate until review/merge. Full native tuner suite and end-to-end trials remain separate.
 
 ## Checklist
 
@@ -71,4 +71,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: validate F03-10 topic branch on Python 3.14 and 3.11; then add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
+Next action: maintainer review and integration of PR #3 following reported passing tests on both interpreters; then add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
