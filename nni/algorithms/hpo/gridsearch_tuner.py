@@ -264,6 +264,10 @@ def _less(x, y, spec):
 def _cdf_inverse(x, spec):
     # inverse function of spec's cumulative distribution function
     if spec.normal_distributed:
+        # A zero-variance normal distribution is constant, including at the
+        # endpoints where erfinv would otherwise produce infinity (0 * inf).
+        if spec.sigma == 0:
+            return spec.mu
         return spec.mu + spec.sigma * math.sqrt(2) * erfinv(2 * x - 1)
     else:
         return spec.low + (spec.high - spec.low) * x

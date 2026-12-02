@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
 
-**Status:** OPEN | **Initialized:** 2026-12-02 | **Dependencies:** WP02
+**Status:** IN PROGRESS | **Initialized:** 2026-12-02 | **Dependencies:** WP02
 
 ## Objective and scope
 
@@ -37,6 +37,14 @@ F03-10 — REPRODUCED warning, not proven incorrect trial result: test/ut/sdk/te
 
 Local candidate scan found np.ptp in networkmorphism layer_transformer.py:214; public np.ptp is distinct from removed ndarray.ptp, no fix. Metis multiprocessing.dummy.Pool uses threads. No removed NumPy aliases returned by this regex; not exhaustive.
 
+### F03-10 candidate fix — topic fix/gridsearch-zero-variance
+
+Add a zero-sigma guard to gridsearch_tuner._cdf_inverse: for a normal-distributed formatted parameter with sigma == 0, return spec.mu before evaluating erfinv. Leave positive-sigma and uniform paths unchanged. Do not apply log/quantization inside the inverse CDF; existing deformatting handles those. Upstream microsoft/nni still has the unguarded function in the inspected source; no upstream patch reused.
+
+New test/ut/sdk/test_gridsearch_tuner.py has nine cases: four degenerate normal/lognormal/quantized variants (endpoint and interior values, public tuner result and finite exhaustion), four positive-variance inverse-CDF variants (infinite endpoints and finite quartiles), and one mixed finite grid (six distinct combinations, constant dimensions, exhaustion). Numerical RuntimeWarnings are errors in the new test module. Existing test_dedup_finite must also pass with RuntimeWarnings treated as errors. No dependencies, public API, other tuners or warning filters in production changed.
+
+Acceptance: new nine cases and previous 20 selected regression cases pass on existing Python 3.14.4 and 3.11.15 environments; run with -W error::RuntimeWarning so the reproduced warning cannot pass unnoticed. TestConfig collection warning is unrelated and may remain. No runtime tests on the new patch yet; retain F03-10 REPRODUCED until maintainer validation and review. Full native tuner suite and end-to-end trials remain separate.
+
 ## Checklist
 
 - [ ] WP03-01: Audit `nni/common/hpo_utils/`, `nni/mutable/`, parameter expressions, deduplication and formatting for numeric/API changes. Acceptance: search-space validation, nested/conditional spaces, discrete and continuous distributions and metric modes tested.
@@ -63,4 +71,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup); separately fix F03-10 with targeted regression and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
+Next action: validate F03-10 topic branch on Python 3.14 and 3.11; then add direct core tuner tests (Random, GridSearch, Batch, native TPE past startup) and reproduce GP/Metis acquisition with target SciPy. BOHB and optional extras remain separately tracked.
