@@ -57,7 +57,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Maintainer reports local checkout on integration branch, Linux x86_64, Python 3.14.4 (/usr/bin/python3.14), Poetry 2.4.1, and no global node/npm commands. Start target-version diagnostics using the dedicated Poetry harness; reference interpreter and exact local HEAD still to be verified.
 - 2026-12-02: Maintainer verified Poetry isolation with Python 3.14.4/pip 26.1.2; unchanged core requirements dry run selected 33 packages without resolver errors. See [WP00](modernization/WP00-audit.md) for version snapshot and limitations. No runtime tests yet.
 - 2026-12-02: Maintainer freeze confirms all 33 core dependencies installed. First reproduced runtime failure: [F02-07](modernization/WP01-packaging.md#f02-07--typeguard-import-blocker), typeguard 4.1.2 imports ast.Str removed in Python 3.14. Candidate controlled upgrade documented; no requirements or source changes.
-- Next: WP00-04 deep static audit and controlled typeguard-only probe to expose subsequent import blockers. Exact local HEAD, pip check result and platform details still pending.
+- 2026-12-02: Controlled typeguard 4.6.0 upgrade passed standalone import, NNI source import (999.dev0) and pip check. Freeze comparison confirms only typeguard changed. F02-07 candidate fix validated at import level; permanent bounds and config regression tests pending.
+- Next: WP00-04 deep static audit and focused configuration tests; exact local HEAD and platform details still pending.
 
 ## Release definition of done
 
