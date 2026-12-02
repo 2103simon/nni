@@ -88,7 +88,11 @@ wcwidth==0.9.5
 websockets==17.4
 ```
 
-Interpretation: no core resolver blocker observed on this platform/interpreter. Actual wheel installation, pip check, NNI source import, package build, optional extras, reference interpreter and runtime behavior remain unverified. WP00-03 remains open. No dependency bounds changed.
+Interpretation: no core resolver blocker observed on this platform/interpreter. Subsequent maintainer-uploaded pip freeze confirms all 33 versions above are installed. pip check output, exact local HEAD, build, optional extras and reference interpreter remain unverified. Source import failed as described below. WP00-03 remains open. No dependency bounds changed.
+
+## First reproduced runtime blocker
+
+2026-12-02: source-only import on Python 3.14.4 failed with `ImportError: cannot import name 'Str' from 'ast'` in typeguard 4.1.2. See [F02-07](WP01-packaging.md#f02-07--typeguard-import-blocker) for exact reproduction, root cause, external references and proposed controlled probe. Original freeze is preserved in the version snapshot above. This establishes a target-version runtime failure without building the Node manager.
 
 ## Finding record template
 
@@ -104,4 +108,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: record local HEAD and platform, install the resolved core dependencies in the isolated 3.14 environment, run pip check and a source-only NNI import; then proceed with WP00-04 deep static audit. Defer additional interpreter setup until required by baseline comparison.
+Next action: proceed with WP00-04 repository-wide static audit; in parallel record exact local HEAD and pip check, and run the controlled typeguard probe in F02-07 to reveal subsequent import blockers. Defer additional interpreter setup until required by baseline comparison.
