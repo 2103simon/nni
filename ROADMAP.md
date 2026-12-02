@@ -67,7 +67,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Maintainer reported final check done and merged [PR #1](https://github.com/2103simon/nni/pull/1); GitHub confirms merge commit 37f01503e3303ec5ddc422c993ef81049f5f7012 on modernization/python-compatibility. F02-07 resolved for tested source-level 3.14.4/3.11.15 scope; 3.11 pip check raw output not supplied. No full support certification.
 - 2026-12-02: Maintainer reported PR #2 CLI import and --help successful on Python 3.14 and 3.11, with all requested focused regression tests passing on both. Full pytest summaries and exact tested HEAD not supplied. F01-07 candidate verified at source-level; installed-wheel and remote service behavior remain open.
 - 2026-12-02: Maintainer merged [PR #2](https://github.com/2103simon/nni/pull/2); GitHub confirms merge commit e6eec33297efd94c7e7096e73f5767b94070d47b. F01-07 resolved for tested source-level CLI and focused trial metadata tests; installed-wheel version reporting, legacy remote handshake and Python 3.7 backport remain unverified.
-- Next: GridSearch fix F03-10, native tuner tests and build-toolchain work. Remaining matrix/wheel/end-to-end gates open.
+- 2026-12-02: Maintainer reported PR #3 focused suite passed on both Python 3.11 and 3.14: 29 passed, 1 warning each. This meets the requested warnings-as-errors regression gate for F03-10 (assuming the supplied command was used); exact warning text, timings, exit codes and local HEAD not provided. No dependencies changed.
+- Next: maintainer review/integration of PR #3, then dependency-light native tuner tests (Random, GridSearch, Batch, TPE past startup) and build-toolchain work. Remaining matrix/wheel/end-to-end gates open.
 
 ## Release definition of done
 
