@@ -81,7 +81,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 - 2026-12-02: B00 inventory verified at aa76c08b: clean Linux x86_64 Ubuntu 26.04, glibc 2.43, GCC/G++ 15.2.0, Make 4.4.1, curl 8.18.0, Poetry 2.4.1, 830 GB free; no Node/npm. Existing 3.11/3.14 envs retained. Chosen separate sibling worktree for future builds (not yet created). See [B00](modernization/build/B00.md).
 - 2026-12-02: B01 verified; maintainer reported 47 passed, 1 warning locally on both interpreters. GitHub checks confirm both core jobs succeeded ([run 46891941204](https://github.com/2103simon/nni/actions/runs/46891941204)); PR #6 merged at 0c9f2273ca318427227a9984628f2257b02fdbb3. Exact CI package freezes and warning text not inspected.
 - 2026-12-02: B02 PR #7 cold acquisition passed on maintainer Linux: pinned archive SHA-256 verified, Node v24.23.0/npm 11.21.3 execute from isolated sibling worktree; PATH resolves matching binaries, tracked status clean. Both CI checks succeeded at 076c6d0 ([run 46892962387](https://github.com/2103simon/nni/actions/runs/46892962387)); exact counts/logs not inspected.
-- Next: actual warm-cache verification and maintainer review/integration of PR #7, then B03 manager build. Remaining build and end-to-end gates open.
+- 2026-12-02: B02 warm-cache run verified matching archive SHA-256, Node v24.23.0/npm 11.21.3 and no download. Final CI jobs succeeded ([run 46893491924](https://github.com/2103simon/nni/actions/runs/46893491924)); PR #7 merged at 96232f10e24ddb42829dc4a9c20403ce64dadbda. B02 verified for isolated Linux x86_64 acquisition, not manager build or other platforms.
+- Next: B03.1 unchanged manager lockfile install diagnostic, then targeted B03.2 native fixes, B03.3 TypeScript, B03.4 tests and B03.5 lifecycle. See [B03](modernization/build/B03.md).
 
 ## Release definition of done
 
