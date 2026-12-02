@@ -18,7 +18,7 @@ Restore local CPU experiment configuration, scheduling, trial/dispatcher communi
 | F02-04 | STATIC | [serializer.py](../nni/common/serializer.py) uses cloudpickle, json_tricks and introspection. |
 | F02-05 | STATIC | [launcher.py](../nni/experiment/launcher.py) passes sys.executable and starts packaged manager. |
 | F02-06 | HYPOTHESIS | Changes in annotation evaluation, WebSocket APIs, process lifecycle and serialization can cause runtime regressions. |
-| F02-07 | REPRODUCED | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
+| F02-07 | REPRODUCED | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). Controlled upgrade to typeguard 4.6.0 restored source import; config regression tests pending. See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
 
 ## Checklist
 
@@ -47,4 +47,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: coordinate F02-07 controlled typeguard probe with WP01; test config construction and validation (including invalid values, nested fields and unions) after source import works. Do not mark F02-07 resolved until regression evidence exists.
+Next action: with successful F02-07 probe, run existing config tests (test_config_base.py, test_exp_config.py, test_search_space.py). Inspect test/pytest.ini: coverage options require pytest-cov; override addopts for focused diagnostic runs. test_builtin_tuners.py imports optional backends eagerly; defer that broad suite until dependencies are audited. Do not mark F02-07 resolved until regression evidence exists.
