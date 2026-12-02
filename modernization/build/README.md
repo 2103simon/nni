@@ -15,7 +15,7 @@ Retain Setuptools, Poetry environment harness, bundled Node architecture, origin
 | ID | Package | State | Depends on |
 | --- | --- | --- | --- |
 | B00 | [Build baseline and environment](B00.md) | VERIFIED | PR #5 merged |
-| B01 | [Python regression CI](B01.md) | IN PROGRESS | B00 |
+| B01 | [Python regression CI](B01.md) | VERIFIED | B00 |
 | B02 | [Verified Node.js toolchain](B02.md) | OPEN | B00 |
 | B03 | [Experiment manager and native SQLite](B03.md) | OPEN | B02 |
 | B04 | [WebUI build](B04.md) | OPEN | B02; B03 optional for standalone build, required for integrated UI |
@@ -37,4 +37,4 @@ One focused change and reviewable diff; source regression suite remains green; d
 - [npm ci](https://docs.npmjs.com/cli/commands/npm-ci/)
 - [Original static audit](../audit/2026-12-02-static-review.md)
 
-Next: B00 inventory verified; B01 reusable regression/CI proposal; then B02 verified Node toolchain and B05 backend work as independent reviewed changes.
+Next: B00 and B01 verified; B02 verified Node toolchain, then B03/B04 and independent B05 backend work.

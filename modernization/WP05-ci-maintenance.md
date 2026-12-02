@@ -26,11 +26,11 @@ See [audit report](audit/2026-12-02-static-review.md). No CI workflow added/enab
 
 ## Phase 2 decomposition
 
-[B01](build/B01.md) automates existing 47-case source regression suite on Linux 3.11/3.14 before larger build changes; [B09](build/B09.md) incrementally automates validated build, installed-wheel and end-to-end gates and expands verified matrix. B01 topic introduces a dedicated source-only workflow, limited to modernization PRs and integration pushes; action SHAs, permissions and validation gates in B01. CI results not yet verified. Keep CI build-only, least privilege and no release secrets.
+[B01](build/B01.md) automates existing 47-case source regression suite on Linux 3.11/3.14 before larger build changes; [B09](build/B09.md) incrementally automates validated build, installed-wheel and end-to-end gates and expands verified matrix. B01 topic introduces a dedicated source-only workflow, limited to modernization PRs and integration pushes; action SHAs, permissions and validation gates in B01. B01 verified and merged: both hosted checks succeeded, local 47-case suite passed on both interpreters as reported. See B01; broader matrix remains open. Keep CI build-only, least privilege and no release secrets.
 
 ## Checklist
 
-- [ ] WP05-01: Design minimal GitHub Actions workflow for baseline and target versions, with least-privilege permissions, no secrets for untrusted PRs and isolated builds; propose before enabling.
+- [x] WP05-01: Design minimal GitHub Actions workflow for baseline and target versions, with least-privilege permissions, no secrets for untrusted PRs and isolated builds; propose before enabling.
 - [ ] WP05-02: Add Linux core CI (provisional CPython 3.11–3.15 after verification), report unavailable combinations as explicit tracked blockers. Keep optional heavy dependencies separate.
 - [ ] WP05-03: Add wheel install, pip check, focused unit tests and end-to-end smoke tests; publish sanitized failure diagnostics and artifacts. Do not mask failures.
 - [ ] WP05-04: Add manager build/test and UI checks; reuse existing tests; separate platform-specific jobs and cache with lockfile/interpreter keys.
@@ -52,4 +52,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: validate [B01 regression CI](build/B01.md) locally and on both hosted jobs; then incrementally expand with B09.
+Next action: [B01 regression CI](build/B01.md) verified and merged; expand incrementally with B09.
