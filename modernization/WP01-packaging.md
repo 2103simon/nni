@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
 
-**Status:** OPEN | **Initialized:** 2026-12-02 | **Dependencies:** WP00; WP04 build
+**Status:** IN PROGRESS | **Initialized:** 2026-12-02 | **Dependencies:** WP00; WP04 build
 
 ## Objective and scope
 
@@ -25,7 +25,7 @@ Install a reproducible, correctly packaged core NNI distribution without relying
 
 ## F02-07 — Typeguard import blocker
 
-**Status:** REPRODUCED — candidate fix passed source import and initial configuration regression tests | **Severity:** Critical on Python 3.14 with original requirement | **Tasks:** WP01-03, WP02-01
+**Status:** RESOLVED for tested source-level scope (PR #1 merged; wider interpreter and wheel gates open) | **Severity:** Critical on Python 3.14 with original requirement | **Tasks:** WP01-03, WP02-01
 
 Maintainer reported on 2026-12-02: isolated CPython 3.14.4 / Linux x86_64 / pip 26.1.2; uploaded pip freeze lists all 33 core resolved packages including typeguard 4.1.2 (matches WP00 snapshot). Exact local HEAD, pip check output and exit codes not provided.
 
@@ -79,6 +79,10 @@ Maintainer supplied full terminal output for PR #1 at verified local HEAD c27164
 
 Maintainer created a separate Poetry-managed CPython 3.11.15 environment (pip 26.2.1) after pulling 7b56bd79. Initial missing-module errors were expected before requirements installation, not compatibility failures. After installing dependencies, importlib.metadata reported Typeguard 4.1.2, NNI source import printed 999.dev0, and all 14 selected tests passed (pytest 9.2.0, pluggy 1.7.0; 1.42s, two known warnings). Uploaded freeze lists 37 packages; compared to fresh 3.14 environment, only NumPy (2.4.6 vs 2.5.5), SciPy (1.17.1 vs 1.18.1) and Typeguard (4.1.2 vs 4.6.0) differ. Python 3.11 pip check output not supplied; exact HEAD at test invocation not separately printed (last observed pull 7b56bd79). Both interpreter branches of requirement selection and focused regression tests are now verified. Ready for maintainer review after 3.11 pip check; no merge without approval. Remaining interpreter matrix, full package build, installed-wheel and end-to-end testing remain separate gates. Exact pin is provisional.
 
+### Integration (2026-12-02)
+
+Maintainer reported final check done and accepted/merged [PR #1](https://github.com/2103simon/nni/pull/1). GitHub verified merge commit 37f01503e3303ec5ddc422c993ef81049f5f7012 on integration branch. Raw Python 3.11 pip check output not supplied; source import and 14 selected tests on both interpreters documented above. F02-07 resolved for tested source-level scope; provisional exact pin and remaining interpreter/wheel checks stay open under WP01-03. No broader support claim.
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.
@@ -102,4 +106,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #1 ([draft](https://github.com/2103simon/nni/pull/1)) passed 14 selected tests in the existing 3.14 environment. Fresh requirements-only install and source regression tests passed at c271649a; reference 3.11 marker and 14 regressions also passed. Obtain 3.11 pip check output and maintainer review before integration. Keep CLI F01-07 separate. No merge or support certification yet.
+Next action: PR #1 merged; implement F01-07 CLI and legacy trial metadata migration in an independent topic branch. Remaining interpreter, wheel and end-to-end gates open.

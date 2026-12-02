@@ -21,7 +21,7 @@ Provisional compatibility matrix: ordinary CPython 3.11 (reference), 3.12–3.15
 | ID | Work package | State | Depends on | Exit gate |
 | --- | --- | --- | --- | --- |
 | WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | IN PROGRESS | — | Reproducible baseline and prioritized file-level findings |
-| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | OPEN | WP00 | Clean wheel/install/import on target environments |
+| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | IN PROGRESS | WP00 | Clean wheel/install/import on target environments |
 | WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | OPEN | WP01; manager build from WP04 | Local CPU experiments pass end to end |
 | WP03 | [HPO algorithms](modernization/WP03-hpo.md) | OPEN | WP02 | Prioritized tuners verified with behavioral tests |
 | WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | OPEN | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
@@ -64,7 +64,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Draft [PR #1](https://github.com/2103simon/nni/pull/1) proposes interpreter-conditional Typeguard requirements. Maintainer ran all 14 selected tests (including new runtime type checks) on Python 3.14.4 / Typeguard 4.6.0; 14 passed, 2 known warnings in 1.06s. Existing diagnostic environment reused; clean requirements install and reference interpreter not verified.
 - 2026-12-02: PR #1 fresh Poetry environment validation at c271649a: CPython 3.14.4, all 33 requirements installed automatically including Typeguard 4.6.0, pip check passed, 14 tests passed with 2 known warnings in 0.91s. No dependency override. See WP01. Not a built wheel.
 - 2026-12-02: PR #1 reference CPython 3.11.15 selected Typeguard 4.1.2, source import passed, 14 tests passed with 2 known warnings in 1.42s. 37-package freeze compared to fresh 3.14; only Typeguard/NumPy/SciPy differ. Python 3.12.13 also available. F03-10 warning reproduced on both interpreters. 3.11 pip check output pending.
-- Next: final 3.11 pip check and maintainer review/integration of PR #1, then independent CLI metadata migration PR (F01-07), GridSearch fix, native tuner tests and build-toolchain work. Remaining matrix/wheel/end-to-end gates open; no support claim.
+- 2026-12-02: Maintainer reported final check done and merged [PR #1](https://github.com/2103simon/nni/pull/1); GitHub confirms merge commit 37f01503e3303ec5ddc422c993ef81049f5f7012 on modernization/python-compatibility. F02-07 resolved for tested source-level 3.14.4/3.11.15 scope; 3.11 pip check raw output not supplied. No full support certification.
+- Next: independent CLI metadata migration PR (F01-07), GridSearch fix, native tuner tests and build-toolchain work. Remaining matrix/wheel/end-to-end gates open.
 
 ## Release definition of done
 

@@ -18,7 +18,7 @@ Restore local CPU experiment configuration, scheduling, trial/dispatcher communi
 | F02-04 | STATIC | [serializer.py](../nni/common/serializer.py) uses cloudpickle, json_tricks and introspection. |
 | F02-05 | STATIC | [launcher.py](../nni/experiment/launcher.py) passes sys.executable and starts packaged manager. |
 | F02-06 | HYPOTHESIS | Changes in annotation evaluation, WebSocket APIs, process lifecycle and serialization can cause runtime regressions. |
-| F02-07 | REPRODUCED | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). Controlled upgrade to typeguard 4.6.0 restored source import; all five existing configuration/search-space regression tests passed on 3.14.4. See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
+| F02-07 | RESOLVED (tested source-level scope) | Critical import blocker: Python 3.14.4 with typeguard 4.1.2 fails in typeguard/_transformer.py importing ast.Str, via [internal.py:30](../nni/experiment/config/utils/internal.py#L30). Controlled upgrade to typeguard 4.6.0 restored source import; all five existing configuration/search-space regression tests passed on 3.14.4. See [reproduction and dependency investigation](WP01-packaging.md#f02-07--typeguard-import-blocker). |
 
 ## Deep audit additions
 
@@ -50,7 +50,7 @@ Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields
 
 2026-12-02: existing test_config_base.py, test_exp_config.py and test_search_space.py passed all 5 tests in 0.74s with Python 3.14.4, Typeguard 4.6.0, pytest 9.2.0. One PytestCollectionWarning for helper class TestConfig (constructor); no failed tests. Command and details in [WP00](WP00-audit.md#configuration-regression-baseline-2026-12-02). No source changes. WP02-01 stays open for broader type-validation coverage and clean installation across supported interpreters; do not weaken checks or suppress the warning merely for clean output.
 
-F02-07 topic branch adds a direct is_instance adapter regression test for accepted/rejected Optional, Union and nested List types. Maintainer reported test_runtime_type_checks PASSED on 2026-12-02, alongside all 13 original selected config/HPO tests (14 passed, 2 previously known warnings, 1.06s). Existing Python 3.14.4 / Typeguard 4.6.0 diagnostic environment reused. No source validation behavior changed; fresh dependency installation subsequently passed on Python 3.14.4 at c271649a: 14 passed, 2 known warnings in 0.91s, no manual override. Reference Python 3.11.15 / Typeguard 4.1.2 subsequently passed the same 14 tests in 1.42s with the two known warnings. Other interpreter versions remain unverified. See WP01 validation.
+F02-07 topic branch adds a direct is_instance adapter regression test for accepted/rejected Optional, Union and nested List types. Maintainer reported test_runtime_type_checks PASSED on 2026-12-02, alongside all 13 original selected config/HPO tests (14 passed, 2 previously known warnings, 1.06s). Existing Python 3.14.4 / Typeguard 4.6.0 diagnostic environment reused. No source validation behavior changed; fresh dependency installation subsequently passed on Python 3.14.4 at c271649a: 14 passed, 2 known warnings in 0.91s, no manual override. Reference Python 3.11.15 / Typeguard 4.1.2 subsequently passed the same 14 tests in 1.42s with the two known warnings. Other interpreter versions remain unverified. PR #1 merged by maintainer; see WP01 validation and integration.
 
 ## Existing test entry points
 
@@ -70,4 +70,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: PR #1 initial regression gate passed; clean 3.14 install and regression gate passed; reference 3.11 selection and regressions passed; obtain pip check and maintainer review with WP01. CLI metadata PR remains separate. Broader configuration, serialization, installed-wheel and manager testing remain pending.
+Next action: PR #1 merged (37f0150); tested source-level import and regression scope resolved. Coordinate separate CLI metadata migration with WP01. Broader configuration, serialization, installed-wheel and manager testing remain pending.
