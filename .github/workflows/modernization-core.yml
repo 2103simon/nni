@@ -1,0 +1,51 @@
+name: Modernization core Python
+
+on:
+  pull_request:
+    branches:
+      - modernization/python-compatibility
+  push:
+    branches:
+      - modernization/python-compatibility
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Core / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.14']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Create isolated environment and install dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/nni-core"
+          echo "$RUNNER_TEMP/nni-core/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/nni-core/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0
+
+      - name: Record environment and verify dependencies
+        run: |
+          git rev-parse HEAD
+          uname -sm
+          python --version
+          python -c "import sys; assert sys.prefix != sys.base_prefix"
+          python -m pip --version
+          python -m pip freeze
+          python -m pip check
+
+      - name: Run core regression suite
+        run: python modernization/environment/run_core_tests.py

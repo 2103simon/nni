@@ -15,7 +15,7 @@ Retain Setuptools, Poetry environment harness, bundled Node architecture, origin
 | ID | Package | State | Depends on |
 | --- | --- | --- | --- |
 | B00 | [Build baseline and environment](B00.md) | VERIFIED | PR #5 merged |
-| B01 | [Python regression CI](B01.md) | OPEN | B00 |
+| B01 | [Python regression CI](B01.md) | IN PROGRESS | B00 |
 | B02 | [Verified Node.js toolchain](B02.md) | OPEN | B00 |
 | B03 | [Experiment manager and native SQLite](B03.md) | OPEN | B02 |
 | B04 | [WebUI build](B04.md) | OPEN | B02; B03 optional for standalone build, required for integrated UI |
