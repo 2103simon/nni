@@ -65,6 +65,12 @@ Reference: [Setuptools pkg_resources removal](https://setuptools.pypa.io/en/late
 
 2026-12-02, maintainer CPython 3.14.4: from modernization/environment, PYTHONPATH=../.. poetry run python -c "import nni.tools.nnictl.nnictl; print('CLI import OK')" failed at nnictl.py:7 with ModuleNotFoundError: No module named 'pkg_resources'. This confirms absence of the module, not an installed setuptools version. Source-only checkout and no NNI distribution metadata; do not install old setuptools as runtime workaround. Trial keeper/runner imports are statically confirmed in local full-tree scan, not executed. Separate PR: replace imports with importlib.metadata.version and PackageNotFoundError, preserving CLI error and trial exit behavior, evaluate Python 3.7 backport if retaining declared floor. Regression: import without setuptools, installed version lookup, missing distribution, CLI help and trial version checks.
 
+### F02-07 proposed implementation (topic branch fix/typeguard-modern-python)
+
+Preserve the historical requirement on Python <3.14. For Python >=3.14, temporarily pin exactly 4.6.0, the version verified in the maintainer's source environment. Typeguard 4.6.0 documents Python 3.15 compatibility, but NNI on 3.15 remains untested. 4.6.1 is available on PyPI and not yet tested; the exact pin is a deliberate provisional constraint, not a long-term dependency policy. Once CI tests a range, revisit the pin. This PR does not change python_requires or claim older versions work; 3.12/3.13 must still be audited.
+
+Existing 13 tests passed before the patch with 4.6.0. New direct adapter regression test checks Optional, Union, nested List valid/invalid values; not yet executed. Validate marker selection, clean installation of requirements, pip check and all 14 tests on target interpreter; verify legacy selection and behavior on reference Python 3.11. Installed wheel and other matrix entries remain pending. No CLI/manager/other dependency changes in this PR. Keep F02-07 REPRODUCED until regression and dependency validation.
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.

@@ -50,6 +50,8 @@ Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields
 
 2026-12-02: existing test_config_base.py, test_exp_config.py and test_search_space.py passed all 5 tests in 0.74s with Python 3.14.4, Typeguard 4.6.0, pytest 9.2.0. One PytestCollectionWarning for helper class TestConfig (constructor); no failed tests. Command and details in [WP00](WP00-audit.md#configuration-regression-baseline-2026-12-02). No source changes. WP02-01 stays open for broader type-validation coverage and clean installation across supported interpreters; do not weaken checks or suppress the warning merely for clean output.
 
+Proposed F02-07 topic branch adds a direct is_instance adapter regression test for accepted/rejected Optional, Union and nested List types. New test not yet run; no source validation behavior changed.
+
 ## Existing test entry points
 
 `test/ut/experiment/test_config_base.py`, `test_exp_config.py`, `test_search_space.py`, `test_experiment.py`; `test/ut/sdk/test_serializer.py`, `test_ws_channel.py`, `test_msg_dispatcher.py`, `test_trial.py`, `test_trial_command_channel.py`.

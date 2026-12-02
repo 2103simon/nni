@@ -4,6 +4,7 @@ from typing import Dict, List, Optional, Union
 
 from nni.experiment.config.base import ConfigBase
 from nni.experiment.config.utils import diff
+from nni.experiment.config.utils.internal import is_instance
 
 # config classes
 
@@ -154,6 +155,19 @@ def test_diff():
     another = deepcopy(good)
     another['msg'] = 'another'
     assert 'another/b' in diff(config, TestConfig(**another))
+
+def test_runtime_type_checks():
+    # Exercise the Typeguard adapter directly: an import alone does not
+    # establish that runtime type checks still accept and reject values.
+    assert is_instance(None, Optional[int])
+    assert is_instance(3, Optional[int])
+    assert not is_instance('3', Optional[int])
+    assert is_instance(3, Union[int, List[int]])
+    assert is_instance([1, 2], Union[int, List[int]])
+    assert not is_instance(['3'], Union[int, List[int]])
+    assert not is_instance('3', Union[int, List[int]])
+    assert is_instance([[1, 2]], List[List[int]])
+    assert not is_instance([['3']], List[List[int]])
 
 if __name__ == '__main__':
     test_good()
