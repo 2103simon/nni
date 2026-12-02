@@ -1,0 +1,48 @@
+# WP06 — Optional integrations and deferred features
+
+[Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
+
+**Status:** DEFERRED | **Initialized:** 2026-12-02 | **Dependencies:** Core milestone; maintainer approval
+
+## Objective and scope
+
+Track features outside the first core HPO milestone without deleting them or implying they work. Revisit based on maintainer priority, dependencies and test evidence.
+
+## Initial inventory
+
+| Area | Potential concern | Status |
+| --- | --- | --- |
+| Legacy HPO extras | Hyperopt 0.1.2, ConfigSpaceNNI/smac4nni, gym, pybnn | DEFERRED |
+| NAS | PyTorch internals, tracing, old framework pins | DEFERRED |
+| Compression | Framework APIs, optional ONNX ecosystem | DEFERRED |
+| Remote/distributed services | SSH, Kubernetes, cloud SDKs, storage, environment differences | DEFERRED |
+| GPU | Driver/toolkit/framework and NVML availability | DEFERRED |
+| Feature engineering | Legacy scientific and ML dependencies | DEFERRED |
+| Jupyter/docs/examples | Old JupyterLab and example framework versions | DEFERRED |
+
+These are investigation areas, not confirmed failures. Relevant starting paths: `nni/nas/`, `nni/compression/`, `nni/feature_engineering/`, `nni/experiment/config/training_services/`, `ts/nni_manager/`, `dependencies/recommended*.txt`, `examples/`.
+
+## Checklist
+
+- [ ] WP06-01: Inventory optional dependencies, feature owners and tests; ensure optional imports do not prevent core HPO startup.
+- [ ] WP06-02: Prioritize legacy tuners from WP03 with maintainer; evaluate compatible backends, migration paths and licenses before replacement.
+- [ ] WP06-03: Validate modern ML-framework user trials and GPU scheduling separately; distinguish framework wheel availability from NNI compatibility.
+- [ ] WP06-04: Audit NAS and compression separately; create dedicated work packages if approved.
+- [ ] WP06-05: Validate remote/distributed services with appropriate controlled infrastructure and no production credentials.
+- [ ] WP06-06: Update selected examples and docs; identify unsupported legacy examples transparently.
+
+## Exit criteria
+
+Each promoted feature has explicit scope, support matrix, reproducible tests and approval. Deferred features remain tracked; no blanket claim that all NNI features support the latest Python.
+
+## Evidence and decisions log
+
+| Date | Task / finding | Environment, command, result, or decision | Reference |
+| --- | --- | --- | --- |
+| 2026-12-02 | Bootstrap | Static review only; no build or runtime tests performed | [Roadmap](../ROADMAP.md) |
+
+Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency versions, sanitized failure/output and unresolved risks. Update status and checklist only when acceptance criteria are met.
+
+## Handoff
+
+Next action: revisit after core milestone or if an optional import blocks core.

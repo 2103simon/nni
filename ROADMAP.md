@@ -1,0 +1,60 @@
+# NNI modernization roadmap
+
+Living project index · initialized 2026-12-02 · integration branch: `modernization/python-compatibility`.
+
+Read [AGENTS.md](AGENTS.md) before contributing. Detailed findings and task evidence live in the linked work packages; this file is the high-level status and decision index. Update both when milestones or dependencies change.
+
+## Mission and initial scope
+
+Restore modern Python support for NNI HPO while preserving its experiment API, existing dashboard, search-space behavior and useful built-in tuners. Start with local CPU experiments and a framework-independent objective. Existing NAS, compression, distributed services and legacy tuners remain in the codebase; their modernization is deferred, not silently removed.
+
+Provisional compatibility matrix: ordinary CPython 3.11 (reference), 3.12–3.15 (targets), Linux first; Windows and macOS next. Verify current release status and dependency availability during WP00; development versions/free-threaded CPython are exploratory. No target is certified yet.
+
+## Status conventions
+
+- **OPEN**: not started; **IN PROGRESS**: active investigation or implementation; **BLOCKED**: recorded dependency or failure; **VERIFIED**: acceptance criteria met with evidence; **DEFERRED**: intentionally outside the current milestone, with reason.
+- Findings: **STATIC** (confirmed in source), **HYPOTHESIS** (requires investigation), **REPRODUCED** (runtime failure recorded), **RESOLVED** (fix and regression evidence). A static observation is not automatically a failure.
+- Use stable IDs (e.g. WP01-01). A checked task means verified, not merely edited. Keep evidence in work-package files. Do not assign arbitrary completion percentages.
+
+## Work packages
+
+| ID | Work package | State | Depends on | Exit gate |
+| --- | --- | --- | --- | --- |
+| WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | OPEN | — | Reproducible baseline and prioritized file-level findings |
+| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | OPEN | WP00 | Clean wheel/install/import on target environments |
+| WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | OPEN | WP01; manager build from WP04 | Local CPU experiments pass end to end |
+| WP03 | [HPO algorithms](modernization/WP03-hpo.md) | OPEN | WP02 | Prioritized tuners verified with behavioral tests |
+| WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | OPEN | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
+| WP05 | [CI, releases and maintenance](modernization/WP05-ci-maintenance.md) | OPEN | starts alongside WP00; release gate depends on WP01–04 | CI matrix and documented support/release process |
+| WP06 | [Deferred and optional features](modernization/WP06-optional-features.md) | DEFERRED | Core milestone | Individually approved and tested optional integrations |
+
+WP04's minimal manager build is required before WP02 end-to-end testing; full UI validation follows. WP05 starts early so failures and fixes are reproducible.
+
+## Milestones
+
+- [x] M0: Create integration branch and seed agent/roadmap/work-package documents (documentation only).
+- [ ] M1: Establish a reproducible baseline, current interpreter matrix and audit inventory.
+- [ ] M2: Build and install NNI with packaged manager assets; import and CLI smoke tests.
+- [ ] M3: Run Random and TPE local CPU experiments end to end, including metrics, stop and cleanup.
+- [ ] M4: Validate core tuners and manager/WebUI behavior across target platforms/interpreters.
+- [ ] M5: Publish a verified compatibility matrix, release procedure and migration notes; obtain maintainer approval before any release.
+
+## Initial decisions and questions
+
+| ID | Decision / question | Status |
+| --- | --- | --- |
+| D001 | Compatibility first; preserve architecture and UI; HPO first | Adopted initial scope |
+| D002 | Separate modernization branch; no master changes without approval | Adopted |
+| D003 | Linux CPU first, provisional Python 3.11–3.15 matrix | Proposed; verify feasibility |
+| D004 | Minimum supported Python after modernization; legacy Python retention | Open; decide after baseline |
+| D005 | Exact packaging backend, Node LTS, dependency bounds | Open; choose using evidence |
+| D006 | Optional extras, release naming and distribution strategy | Open; maintainer approval required |
+
+## Handoff log
+
+- 2026-12-02: Planning bootstrap from master commit `767ed7f22e1e588ce76cbbecb6c6a4a76a309805`. Initial source inspection identified legacy build tools, dependency bounds, annotation/typeguard handling, WebSocket runtime and Node native build risks. Direct clone previously reported unavailable; no actual build or runtime failure has been reproduced yet. No source changes planned in bootstrap.
+- Next: WP00-01 — obtain reproducible checkout and runtime access, record exact baseline; begin WP05-01 in parallel.
+
+## Release definition of done
+
+Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
