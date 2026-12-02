@@ -50,7 +50,7 @@ Configuration risk F02-01 refined: internal.py:82–105 resolves hints in fields
 
 2026-12-02: existing test_config_base.py, test_exp_config.py and test_search_space.py passed all 5 tests in 0.74s with Python 3.14.4, Typeguard 4.6.0, pytest 9.2.0. One PytestCollectionWarning for helper class TestConfig (constructor); no failed tests. Command and details in [WP00](WP00-audit.md#configuration-regression-baseline-2026-12-02). No source changes. WP02-01 stays open for broader type-validation coverage and clean installation across supported interpreters; do not weaken checks or suppress the warning merely for clean output.
 
-Proposed F02-07 topic branch adds a direct is_instance adapter regression test for accepted/rejected Optional, Union and nested List types. New test not yet run; no source validation behavior changed.
+F02-07 topic branch adds a direct is_instance adapter regression test for accepted/rejected Optional, Union and nested List types. Maintainer reported test_runtime_type_checks PASSED on 2026-12-02, alongside all 13 original selected config/HPO tests (14 passed, 2 previously known warnings, 1.06s). Existing Python 3.14.4 / Typeguard 4.6.0 diagnostic environment reused. No source validation behavior changed; fresh dependency installation and other interpreters remain unverified.
 
 ## Existing test entry points
 
@@ -70,4 +70,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: config and HPO utility baselines passed; coordinate Typeguard PR and separate CLI metadata PR with WP01. Broader configuration, serialization, installed-wheel and manager testing remain pending.
+Next action: PR #1 initial regression gate passed; validate clean install and reference interpreter with WP01. CLI metadata PR remains separate. Broader configuration, serialization, installed-wheel and manager testing remain pending.

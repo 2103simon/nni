@@ -69,7 +69,7 @@ Reference: [Setuptools pkg_resources removal](https://setuptools.pypa.io/en/late
 
 Preserve the historical requirement on Python <3.14. For Python >=3.14, temporarily pin exactly 4.6.0, the version verified in the maintainer's source environment. Typeguard 4.6.0 documents Python 3.15 compatibility, but NNI on 3.15 remains untested. 4.6.1 is available on PyPI and not yet tested; the exact pin is a deliberate provisional constraint, not a long-term dependency policy. Once CI tests a range, revisit the pin. This PR does not change python_requires or claim older versions work; 3.12/3.13 must still be audited.
 
-Existing 13 tests passed before the patch with 4.6.0. New direct adapter regression test checks Optional, Union, nested List valid/invalid values; not yet executed. Validate marker selection, clean installation of requirements, pip check and all 14 tests on target interpreter; verify legacy selection and behavior on reference Python 3.11. Installed wheel and other matrix entries remain pending. No CLI/manager/other dependency changes in this PR. Keep F02-07 REPRODUCED until regression and dependency validation.
+Existing 13 tests passed before the patch with 4.6.0. On 2026-12-02, maintainer reported all 14 selected tests passing on the PR branch in the existing Poetry environment (Linux x86_64, CPython 3.14.4, Typeguard 4.6.0, pytest 9.2.0, pluggy 1.7.0; 1.06s). New direct adapter regression test for Optional, Union and nested List passed. Two previously observed warnings (TestConfig collection and F03-10 GridSearch) remain. Exact local HEAD and numeric exit code not supplied; new test name confirms patched test is present. Clean marker resolution/install and pip check from requirements alone remain pending, as does reference Python 3.11 selection and behavior. Installed wheel and other matrix entries remain pending. No CLI/manager/other dependency changes in this PR. Keep F02-07 REPRODUCED until regression and dependency validation.
 
 ## Checklist
 
@@ -94,4 +94,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: narrow Typeguard dependency PR based on 13 passing tests; separate CLI metadata migration after confirmed F01-07. Verify clean resolution and regression tests before integration.
+Next action: PR #1 ([draft](https://github.com/2103simon/nni/pull/1)) passed 14 selected tests in the existing 3.14 environment. Verify fresh requirements-only installation, source import and tests, then reference 3.11 marker/regressions. Keep CLI F01-07 separate. No merge or support certification yet.
