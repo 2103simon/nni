@@ -56,7 +56,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Planning bootstrap from master commit `767ed7f22e1e588ce76cbbecb6c6a4a76a309805`. Initial source inspection identified legacy build tools, dependency bounds, annotation/typeguard handling, WebSocket runtime and Node native build risks. Direct clone previously reported unavailable; no actual build or runtime failure has been reproduced yet. No source changes planned in bootstrap.
 - 2026-12-02: Maintainer reports local checkout on integration branch, Linux x86_64, Python 3.14.4 (/usr/bin/python3.14), Poetry 2.4.1, and no global node/npm commands. Start target-version diagnostics using the dedicated Poetry harness; reference interpreter and exact local HEAD still to be verified.
 - 2026-12-02: Maintainer verified Poetry isolation with Python 3.14.4/pip 26.1.2; unchanged core requirements dry run selected 33 packages without resolver errors. See [WP00](modernization/WP00-audit.md) for version snapshot and limitations. No runtime tests yet.
-- Next: complete a minimal 3.14 dependency install and source import probe, then proceed with WP00-04 deep audit; defer other interpreter setup until reference comparison is needed. Exact local HEAD and platform details still pending.
+- 2026-12-02: Maintainer freeze confirms all 33 core dependencies installed. First reproduced runtime failure: [F02-07](modernization/WP01-packaging.md#f02-07--typeguard-import-blocker), typeguard 4.1.2 imports ast.Str removed in Python 3.14. Candidate controlled upgrade documented; no requirements or source changes.
+- Next: WP00-04 deep static audit and controlled typeguard-only probe to expose subsequent import blockers. Exact local HEAD, pip check result and platform details still pending.
 
 ## Release definition of done
 
