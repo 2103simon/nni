@@ -62,7 +62,8 @@ WP04's minimal manager build is required before WP02 end-to-end testing; full UI
 - 2026-12-02: Existing configuration regression suite passed 5/5 on maintainer CPython 3.14.4, Typeguard 4.6.0, pytest 9.2.0 (0.74s; one expected helper-class collection warning). F02-07 candidate now passes initial behavioral tests. Original requirements still unchanged; other interpreters and clean package build not verified.
 - 2026-12-02: HPO utility suite passed 8/8 (2.10s), giving 13 passing existing tests in the Python 3.14.4 diagnostic environment. F03-10 records GridSearch zero-sigma inverse-CDF warning. CLI import failed with missing pkg_resources (F01-07 REPRODUCED for CLI). Full pinned-tree regex scan succeeded (163 matching lines, 53 files); classified results in WP00. Pattern coverage is not exhaustive semantic coverage.
 - 2026-12-02: Draft [PR #1](https://github.com/2103simon/nni/pull/1) proposes interpreter-conditional Typeguard requirements. Maintainer ran all 14 selected tests (including new runtime type checks) on Python 3.14.4 / Typeguard 4.6.0; 14 passed, 2 known warnings in 1.06s. Existing diagnostic environment reused; clean requirements install and reference interpreter not verified.
-- Next: verify PR #1 fresh 3.14 installation and 3.11 reference behavior, then maintainer review and integration; independent CLI metadata migration PR (F01-07), native tuner tests and build-toolchain work follow. No support claim until verified.
+- 2026-12-02: PR #1 fresh Poetry environment validation at c271649a: CPython 3.14.4, all 33 requirements installed automatically including Typeguard 4.6.0, pip check passed, 14 tests passed with 2 known warnings in 0.91s. No dependency override. See WP01. Not a built wheel.
+- Next: verify 3.11 reference behavior, then maintainer review and integration; independent CLI metadata migration PR (F01-07), native tuner tests and build-toolchain work follow. No support claim until verified.
 
 ## Release definition of done
 
