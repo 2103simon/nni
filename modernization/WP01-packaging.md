@@ -53,7 +53,7 @@ Permanent fix: investigate original cap history and supported Python policy, the
 
 | ID | State | Severity and evidence | Proposed change / verification |
 | --- | --- | --- | --- |
-| F01-07 | REPRODUCED (CLI); STATIC (trial tools) | Critical: nnictl.py:7,195–196; trial_keeper.py:16,138–139; trial_runner.py:14,105–106 import/use pkg_resources, removed in setuptools 82.0.0. Not a declared core dependency. | importlib.metadata.version / PackageNotFoundError; preserve each original missing-distribution behavior. Test CLI help/version in clean installed wheel without setuptools runtime dependency, and trial version checks. |
+| F01-07 | RESOLVED (tested source-level scope) | Critical: nnictl.py:7,195–196; trial_keeper.py:16,138–139; trial_runner.py:14,105–106 import/use pkg_resources, removed in setuptools 82.0.0. Not a declared core dependency. | importlib.metadata.version / PackageNotFoundError; preserve each original missing-distribution behavior. Test CLI help/version in clean installed wheel without setuptools runtime dependency, and trial version checks. |
 | F01-08 | STATIC | High: setup.py:112–143,179–190,227–263 uses setup_requires, command hooks and legacy develop; release build refuses unset NNI_RELEASE and package-data discovery needs staged assets. | PEP 517 backend with explicit build dependencies and asset preparation before metadata/wheel discovery. Test sdist if supported, editable or documented alternative, wheel from clean tree and outside checkout. |
 | F01-09 | STATIC | High: test/vso_tools/_common.py:8–21 hardcodes manylinux1_x86_64, macosx_10_9_x86_64, win_amd64 even though wheel contains Node and native modules; setup_ts.py picks Node using glibc >=2.28. | Derive actual platform/architecture/ABI tags, inspect ELF dependencies and auditwheel or equivalent; no unsupported compatibility tags. Retain py3-none only if Python ABI-independent artifacts are demonstrated. |
 
@@ -89,6 +89,10 @@ Topic fix/distribution-metadata replaces the three known pkg_resources call site
 
 New tests cover actual metadata discovery, missing metadata, CLI version output and help, and both trial version checks (skip and missing distribution; subprocesses isolate trial env, mock logging and os._exit). Run new tests and previous 14 on Python 3.14 and 3.11, with no setuptools runtime workaround. Real installed wheel, matching/mismatching remote manager integration and backport execution still pending. 2026-12-02: maintainer reported successful CLI source import and --help output on both existing Python 3.14 and 3.11 environments, and all requested focused tests passed on both. Expected suite: 20 tests (14 previous plus six new cases). Exact counts, warnings, timings, exit codes and tested HEAD were not supplied; do not infer them. No setuptools workaround reported. Candidate passes focused source-level validation; maintainer review/merge pending. Actual installed wheel, Python 3.7 backport and real remote handshake remain unverified.
 
+### F01-07 integration (2026-12-02)
+
+Maintainer merged [PR #2](https://github.com/2103simon/nni/pull/2); verified GitHub merge commit e6eec33297efd94c7e7096e73f5767b94070d47b. Source CLI import/help and focused regression tests passed on Python 3.11 and 3.14 as reported above. Installed-wheel version reporting, Python 3.7 backport and real legacy remote handshake remain open. No broader support claim.
+
 ## Checklist
 
 - [ ] WP01-01: Reproduce clean installation and dependency resolver failures; capture core vs extras separately.
@@ -112,4 +116,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: maintainer review and integration of PR #2 after reported focused validation; then F03-10 GridSearch regression fix. Remaining interpreter, wheel and end-to-end gates open.
+Next action: PR #2 merged; continue build/wheel work in WP01 after coordinating WP04. F03-10 GridSearch fix tracked in WP03. Remaining interpreter, wheel and end-to-end gates open.
