@@ -89,6 +89,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #9 v4 native lifecycle succeeded on Node 24.23.0/Python 3.14.4/gyp 12.4.0/NAN 2.30.0: 667 packages in 10s, exit 0; CPU and SSH native addons both linked successfully and binaries present. F04-05/F04-10 candidate compilation validated, not integrated. Both core CI checks passed at edf2f1a ([run 47058213499](https://github.com/2103simon/nni/actions/runs/47058213499)). Native loading, forced SQLite source build and persistence, TypeScript and maintainer review still pending.
 
+- 2026-12-03: PR #9 CPU/SSH native loads, explicit SQLite source build with Python 3.14.4/gyp 12.4.0, SQLite 3.52.0 file persistence/close/reopen and manager npm run build (tsc) all passed locally. SQLite C compiler warnings recorded; no source changes needed for tsc. Both core CI jobs passed at 89bc586 ([run 47059513429](https://github.com/2103simon/nni/actions/runs/47059513429)). Exact local file identity, dist/config, manager-specific database tests and loopback pending. B03.2–B03.4 in progress; PR #9 not merged.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
