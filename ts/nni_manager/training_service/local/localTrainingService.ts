@@ -158,7 +158,7 @@ class LocalTrainingService implements TrainingService {
                         }
                         trialJob.endTime = parseInt(timestamp, 10);
                     }
-                } catch (error) {
+                } catch {
                     //ignore
                 }
                 this.log.debug(`trialJob status update: ${trialJobId}, ${trialJob.status}`);
