@@ -93,6 +93,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #9 exact tested manifest/lockfile match remote (git diff exit 0), dist/main.js exists, both core CI jobs passed at 4a2d780 ([run 47060213962](https://github.com/2103simon/nni/actions/runs/47060213962)). Both focused database suites fail during Node 24 native TypeScript parsing of angle-bracket assertions before test execution (F04-11 REPRODUCED). Candidate rerun with --no-strip-types restores intended ts-node loader; unverified. No database regression demonstrated.
 
+- 2026-12-03: focused SQL database (10 passing, 22ms) and NNI data store (3 passing, 16ms) suites each exited 0 with isolated HOME and Node --no-strip-types. F04-11 resolved in focused invocation scope; standard npm test loader modernization follow-up. Both core CI checks passed at b20e476 ([run 47060455299](https://github.com/2103simon/nni/actions/runs/47060455299)). PR #9 local gates passed, final documentation CI and maintainer merge pending. Config staging, broader manager tests, loopback and production install remain open.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
