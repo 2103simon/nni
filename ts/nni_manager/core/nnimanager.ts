@@ -331,6 +331,21 @@ class NNIManager implements Manager {
     }
 
     private async stopExperiment(): Promise<void> {
+        // The REST server can be stopped before an experiment has been submitted.
+        // In that case there is no profile to persist or training service to stop.
+        if (this.experimentProfile === undefined && this.trainingService === undefined
+                && this.dispatcher === undefined) {
+            this.status.status = 'STOPPING';
+            this.log.info('Stopping manager before experiment start.');
+            try {
+                await IocShim.get<TensorboardManager>(TensorboardManager).stop();
+            } finally {
+                await this.dataStore.close();
+            }
+            this.status.status = 'STOPPED';
+            return;
+        }
+
         await this.stopExperimentTopHalf();
         await this.stopExperimentBottomHalf();
     }

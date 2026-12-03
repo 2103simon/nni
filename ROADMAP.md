@@ -99,6 +99,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: maintainer synced clean detached build worktree at a5c1235, staged manager config (diff -qr empty) and confirmed dist/main.js. B03.3 verified locally. WSL2 unprivileged user/network namespace probe exit 0, only loopback IPv4/IPv6 addresses. B03.5a isolated idle-manager REST/startup/shutdown probe next, no actual startup yet.
 
+- 2026-12-03: B03.5a isolated manager startup, SQLite init, status INITIALIZED, version and empty trial-jobs passed. REST DELETE accepted but manager exited 1: undefined experimentProfile.id in setStatus/stopExperimentTopHalf. F04-12 REPRODUCED; narrow idle-only shutdown candidate and regression tests on separate topic branch, validation pending. Existing active shutdown path unchanged.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
