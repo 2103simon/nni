@@ -141,9 +141,13 @@ async function cleanExperiment(): Promise<void> {
     try {
         if (manager?.experimentProfile && manager.trainingService) {
             // Prefer the normal TERMINATE handshake for a connected dispatcher.
-            const connected = manager.dispatcher !== undefined;
-            await manager.stopExperimentTopHalf();
-            tunerStopped = connected;
+            if (UnitTestHelpers.hasConnected()) {
+                await manager.stopExperimentTopHalf();
+                tunerStopped = true;
+            }
+            // An allocated dispatcher interface does not imply a WebSocket
+            // connection. On failed startup, do not send TERMINATE to it.
+            // The finally block closes the channel and guards PID termination.
             await manager.stopExperimentBottomHalf();
             databaseClosed = true;
         }
