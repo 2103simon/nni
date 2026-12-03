@@ -6,7 +6,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
-import { create, extract } from 'tar';
+import { create, extract, list } from 'tar';
 
 import globals from 'common/globals/unittest';
 import { createTarball, getTarballPath } from 'common/tarball';
@@ -121,7 +121,10 @@ describe('common/tarball and trial keeper extraction', () => {
         await fs.writeFile(outside, 'archive payload');
         // Construct a small local fixture with a parent-path entry. The destination
         // and any potential escaped path remain within the owned temporary root.
-        await create({ file: archive, cwd: source, preservePaths: true }, ['../outside.txt']);
+        await create({ file: archive, cwd: source, preservePaths: true, gzip: true }, ['../outside.txt']);
+        const entries: string[] = [];
+        await list({ file: archive, onEntry: entry => { entries.push(entry.path); } });
+        assert.deepEqual(entries, ['../outside.txt']);
         await fs.writeFile(outside, 'sentinel');
         const destination = path.join(root!, 'destination');
         await fs.mkdir(destination);
