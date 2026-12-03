@@ -3,7 +3,7 @@
 
 import assert from 'assert';
 import { randomBytes } from 'crypto';
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import cp from 'child_process';
 import { ChildProcess, spawn, StdioOptions } from 'child_process';
 import dgram from 'dgram';
@@ -218,7 +218,7 @@ function countFilesRecursively(directory: string): Promise<number> {
     } else {
         cmd = `find ${directory} -type f | wc -l`;
     }
-    cpp.exec(cmd).then((result) => {
+    execCommand(cmd).then((result) => {
         if (result.stdout && parseInt(result.stdout)) {
             fileCount = parseInt(result.stdout);
         }
@@ -280,7 +280,7 @@ async function isAlive(pid: any): Promise<boolean> {
     }
     else {
         try {
-            await cpp.exec(`kill -0 ${pid}`);
+            await execCommand(`kill -0 ${pid}`);
             alive = true;
         } catch (error) {
             //ignore
@@ -297,10 +297,10 @@ async function killPid(pid: any): Promise<void> {
     const deferred: Deferred<void> = new Deferred<void>();
     try {
         if (process.platform === "win32") {
-            await cpp.exec(`cmd.exe /c taskkill /PID ${pid} /F`);
+            await execCommand(`cmd.exe /c taskkill /PID ${pid} /F`);
         }
         else {
-            await cpp.exec(`kill -9 ${pid}`);
+            await execCommand(`kill -9 ${pid}`);
         }
     } catch (error) {
         // pid does not exist, do nothing here

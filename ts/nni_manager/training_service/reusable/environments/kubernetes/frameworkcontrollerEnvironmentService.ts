@@ -3,7 +3,7 @@
 
 'use strict';
 
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import * as fs from 'fs';
 import * as path from 'path';
 import { FrameworkControllerConfig, FrameworkControllerTaskRoleConfig, toMegaBytes } from '../../../../common/experimentConfig';
@@ -106,8 +106,8 @@ export class FrameworkControllerEnvironmentService extends KubernetesEnvironment
         } else {
             try {
                 // copy envs and run.sh from environments-temp to nfs-root(mounted)
-                await cpp.exec(`mkdir -p ${this.nfsRootDir}/${destDirectory}`);
-                await cpp.exec(`cp -r ${srcDirectory}/* ${this.nfsRootDir}/${destDirectory}`);
+                await execCommand(`mkdir -p ${this.nfsRootDir}/${destDirectory}`);
+                await execCommand(`cp -r ${srcDirectory}/* ${this.nfsRootDir}/${destDirectory}`);
             } catch (uploadError) {
                 return Promise.reject(uploadError);
             }

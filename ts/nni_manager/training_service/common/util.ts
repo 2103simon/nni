@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import cpp from 'child-process-promise';
+import { execCommand, CommandResult } from 'common/exec_command';
 import cp from 'child_process';
 import fs from 'fs';
 import ignore from 'ignore';
@@ -84,11 +84,11 @@ export async function validateCodeDir(codeDir: string): Promise<number> {
  */
 export async function execMkdir(directory: string, share: boolean = false): Promise<void> {
     if (process.platform === 'win32') {
-        await cpp.exec(`powershell.exe New-Item -Path "${directory}" -ItemType "directory" -Force`);
+        await execCommand(`powershell.exe New-Item -Path "${directory}" -ItemType "directory" -Force`);
     } else if (share) {
-        await cpp.exec(`(umask 0; mkdir -p '${directory}')`);
+        await execCommand(`(umask 0; mkdir -p '${directory}')`);
     } else {
-        await cpp.exec(`mkdir -p '${directory}'`);
+        await execCommand(`mkdir -p '${directory}'`);
     }
 
     return Promise.resolve();
@@ -124,9 +124,9 @@ export async function execCopydir(source: string, destination: string): Promise<
  */
 export async function execNewFile(filename: string): Promise<void> {
     if (process.platform === 'win32') {
-        await cpp.exec(`powershell.exe New-Item -Path "${filename}" -ItemType "file" -Force`);
+        await execCommand(`powershell.exe New-Item -Path "${filename}" -ItemType "file" -Force`);
     } else {
-        await cpp.exec(`touch '${filename}'`);
+        await execCommand(`touch '${filename}'`);
     }
 
     return Promise.resolve();
@@ -148,12 +148,12 @@ export function runScript(filePath: string): cp.ChildProcess {
  * output the last line of a file
  * @param filePath
  */
-export async function execTail(filePath: string): Promise<cpp.childProcessPromise.Result> {
-    let cmdresult: cpp.childProcessPromise.Result;
+export async function execTail(filePath: string): Promise<CommandResult> {
+    let cmdresult: CommandResult;
     if (process.platform === 'win32') {
-        cmdresult = await cpp.exec(`powershell.exe Get-Content "${filePath}" -Tail 1`);
+        cmdresult = await execCommand(`powershell.exe Get-Content "${filePath}" -Tail 1`);
     } else {
-        cmdresult = await cpp.exec(`tail -n 1 '${filePath}'`);
+        cmdresult = await execCommand(`tail -n 1 '${filePath}'`);
     }
 
     return Promise.resolve(cmdresult);
@@ -165,9 +165,9 @@ export async function execTail(filePath: string): Promise<cpp.childProcessPromis
  */
 export async function execRemove(directory: string): Promise<void> {
     if (process.platform === 'win32') {
-        await cpp.exec(`powershell.exe Remove-Item "${directory}" -Recurse -Force`);
+        await execCommand(`powershell.exe Remove-Item "${directory}" -Recurse -Force`);
     } else {
-        await cpp.exec(`rm -rf '${directory}'`);
+        await execCommand(`rm -rf '${directory}'`);
     }
 
     return Promise.resolve();
@@ -179,9 +179,9 @@ export async function execRemove(directory: string): Promise<void> {
  */
 export async function execKill(pid: string): Promise<void> {
     if (process.platform === 'win32') {
-        await cpp.exec(`cmd.exe /c taskkill /PID ${pid} /T /F`);
+        await execCommand(`cmd.exe /c taskkill /PID ${pid} /T /F`);
     } else {
-        await cpp.exec(`pkill -P ${pid}`);
+        await execCommand(`pkill -P ${pid}`);
     }
 
     return Promise.resolve();

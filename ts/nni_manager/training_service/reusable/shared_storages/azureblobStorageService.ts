@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import path from 'path';
 
 import { SharedStorageService, SharedStorageType } from '../sharedStorage'
@@ -157,7 +157,7 @@ export class AzureBlobSharedStorageService extends SharedStorageService {
 
         // FIXME: This has security risks. The command might contain secrets.
         this.log.debug(`Local mount command is: ${this.localMountCommand}`);
-        const result = await cpp.exec(this.localMountCommand);
+        const result = await execCommand(this.localMountCommand);
         if (result.stderr) {
             // FIXME: I don't know how to check whether it failed.
             // But looking at stderr definitely isn't a good idea.
@@ -176,7 +176,7 @@ export class AzureBlobSharedStorageService extends SharedStorageService {
             return Promise.resolve();
         }
         try {
-            const result = await cpp.exec(`sudo umount -l ${this.localMountPoint}`);
+            const result = await execCommand(`sudo umount -l ${this.localMountPoint}`);
             if (result.stderr) {
                 throw new Error(result.stderr);
             }

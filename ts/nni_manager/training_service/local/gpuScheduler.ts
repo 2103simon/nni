@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import cpp from 'child-process-promise';
+import { CommandResult } from 'common/exec_command';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -87,7 +87,7 @@ class GPUScheduler {
     private async updateGPUSummary(): Promise<void> {
         const gpuMetricPath: string = path.join(this.gpuMetricCollectorScriptFolder, 'gpu_metrics');
         if (fs.existsSync(gpuMetricPath)) {
-            const cmdresult: cpp.childProcessPromise.Result = await execTail(gpuMetricPath);
+            const cmdresult: CommandResult = await execTail(gpuMetricPath);
             if (cmdresult !== undefined && cmdresult.stdout !== undefined) {
                 this.gpuSummary = <GPUSummary>JSON.parse(cmdresult.stdout);
             } else {

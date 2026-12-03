@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import path from 'path';
 import azureStorage from 'azure-storage';
 import {Base64} from 'js-base64';
@@ -58,7 +58,7 @@ export class KubernetesEnvironmentService extends EnvironmentService {
 
     protected async createAzureStorage(vaultName: string, valutKeyName: string): Promise<void> {
         try {
-            const result: any = await cpp.exec(`az keyvault secret show --name ${valutKeyName} --vault-name ${vaultName}`);
+            const result: any = await execCommand(`az keyvault secret show --name ${valutKeyName} --vault-name ${vaultName}`);
             if (result.stderr) {
                 const errorMessage: string = result.stderr;
                 this.log.error(errorMessage);
@@ -148,9 +148,9 @@ export class KubernetesEnvironmentService extends EnvironmentService {
     }
 
     protected async createNFSStorage(nfsServer: string, nfsPath: string): Promise<void> {
-        await cpp.exec(`mkdir -p ${this.nfsRootDir}`);
+        await execCommand(`mkdir -p ${this.nfsRootDir}`);
         try {
-            await cpp.exec(`sudo mount ${nfsServer}:${nfsPath} ${this.nfsRootDir}`);
+            await execCommand(`sudo mount ${nfsServer}:${nfsPath} ${this.nfsRootDir}`);
         } catch (error) {
             const mountError: string = `Mount NFS ${nfsServer}:${nfsPath} to ${this.nfsRootDir} failed, error is ${error}`;
             this.log.error(mountError);
@@ -162,8 +162,8 @@ export class KubernetesEnvironmentService extends EnvironmentService {
     }
     protected async createPVCStorage(pvcPath: string): Promise<void> {
         try {
-            await cpp.exec(`mkdir -p ${pvcPath}`);
-            await cpp.exec(`sudo ln -s ${pvcPath} ${this.environmentLocalTempFolder}`);
+            await execCommand(`mkdir -p ${pvcPath}`);
+            await execCommand(`sudo ln -s ${pvcPath} ${this.environmentLocalTempFolder}`);
         } catch (error) {
             const linkError: string = `Linking ${pvcPath} to ${this.environmentLocalTempFolder} failed, error is ${error}`;
             this.log.error(linkError);
