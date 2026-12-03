@@ -115,6 +115,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #11 event-based revision 4fef59f6 compiled (exit 0), 3 IPv4 discovery regression tests passed (5ms, exit 0), both Python core CI jobs green ([run 47064778849](https://github.com/2103simon/nni/actions/runs/47064778849)). Real no-route probe, routed success and GridSearch lifecycle validation remain pending.
 
+- 2026-12-03: revised PR #11 let real GridSearch reach DONE, six SUCCEEDED trials, six FINAL metrics, but exact-value check failed (four incorrect parameter/metric associations). F04-15 REPRODUCED: V3asV1 shared FIFO assigns parameters by request arrival order, not trial identity. Separate fix planned using existing explicit trial IDs; preserve concurrency and assertions. Smoke exit 1, SIGTERM cleanup logged complete; normal DELETE shutdown not reached. PR #11 targeted socket validation pending; B03.5c remains open.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
