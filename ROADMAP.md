@@ -105,6 +105,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #10 merged at 6e345f0b00d175fe53914f4e78e697c6b91a5489, both final Python core CI jobs passed ([run 47062443100](https://github.com/2103simon/nni/actions/runs/47062443100)). F04-12 resolved in idle scope; B03.5a verified. B03.5b static protocol review complete, existing Node WebSocket tests and Python tuner command-channel exchange next; active and partial-init lifecycle remain open.
 
+- 2026-12-03: at 3665c8d, isolated existing Node WebSocket regression suite passed all 7 tests in 235ms, exit 0 (message exchange, reconnect, error and shutdown included). B03.5b Node-side scope passed; Python TunerCommandChannel exchange and active experiment lifecycle remain pending.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
