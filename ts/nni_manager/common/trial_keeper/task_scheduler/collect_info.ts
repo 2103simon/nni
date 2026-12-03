@@ -47,7 +47,7 @@ export async function collectGpuInfo(forceUpdate?: boolean): Promise<GpuSystemIn
     let info: GpuSystemInfo;
     try {
         info = JSON.parse(str);
-    } catch (error) {
+    } catch {
         logger.error('Failed to collect GPU info, collector output:', str);
         return null;
     }
