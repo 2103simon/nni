@@ -113,6 +113,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #11 initial IPv4 error-handling candidate failed tsc (exit 2, TS7006/TS2345); @types/node 18.15.0 callback declaration incompatible with error parameter. Revised to connect/error events, retaining cleanup and rejection semantics without dependency changes. Build and runtime validation pending.
 
+- 2026-12-03: PR #11 event-based revision 4fef59f6 compiled (exit 0), 3 IPv4 discovery regression tests passed (5ms, exit 0), both Python core CI jobs green ([run 47064778849](https://github.com/2103simon/nni/actions/runs/47064778849)). Real no-route probe, routed success and GridSearch lifecycle validation remain pending.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
