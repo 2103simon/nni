@@ -14,16 +14,12 @@ import type { Command } from 'common/command_channel/interface';
 import { Logger, getLogger } from 'common/log';
 
 interface ConnectionEvents {
-    'bye': (reason: string) => void;
-    'close': (code: number, reason: string) => void;
-    'error': (error: Error) => void;
+    'bye': [reason: string];
+    'close': [code: number, reason: string];
+    'error': [error: Error];
 }
 
-export declare interface WsConnection {
-    on<E extends keyof ConnectionEvents>(event: E, listener: ConnectionEvents[E]): this;
-}
-
-export class WsConnection extends EventEmitter {
+export class WsConnection extends EventEmitter<ConnectionEvents> {
     private closing: boolean = false;
     private commandEmitter: EventEmitter;
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
