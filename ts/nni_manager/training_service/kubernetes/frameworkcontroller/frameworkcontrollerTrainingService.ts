@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import assert from 'assert';
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import fs from 'fs';
 import path from 'path';
 import {getExperimentId} from 'common/experimentStartupInfo';
@@ -294,14 +294,14 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
             const fcClusterConfigAzure: FrameworkControllerClusterConfigAzure = <FrameworkControllerClusterConfigAzure>this.fcClusterConfig;
             return await this.uploadFolderToAzureStorage(srcDirectory, destDirectory, fcClusterConfigAzure.uploadRetryCount);
         } else if (this.fcClusterConfig.storage === 'nfs' || this.fcClusterConfig.storage === undefined) {
-            await cpp.exec(`mkdir -p ${this.trialLocalTempFolder}/${destDirectory}`);
-            await cpp.exec(`cp -r ${srcDirectory}/* ${this.trialLocalTempFolder}/${destDirectory}/.`);
+            await execCommand(`mkdir -p ${this.trialLocalTempFolder}/${destDirectory}`);
+            await execCommand(`cp -r ${srcDirectory}/* ${this.trialLocalTempFolder}/${destDirectory}/.`);
             const fcClusterConfigNFS: FrameworkControllerClusterConfigNFS = <FrameworkControllerClusterConfigNFS>this.fcClusterConfig;
             const nfsConfig: NFSConfig = fcClusterConfigNFS.nfs;
             return `nfs://${nfsConfig.server}:${destDirectory}`;
         } else if (this.fcClusterConfig.storage === 'pvc') {
-            await cpp.exec(`mkdir -p ${this.trialLocalTempFolder}/${destDirectory}`);
-            await cpp.exec(`cp -r ${srcDirectory}/* ${this.trialLocalTempFolder}/${destDirectory}/.`);
+            await execCommand(`mkdir -p ${this.trialLocalTempFolder}/${destDirectory}`);
+            await execCommand(`cp -r ${srcDirectory}/* ${this.trialLocalTempFolder}/${destDirectory}/.`);
             return `${this.trialLocalTempFolder}/${destDirectory}`;
         }
         return '';
@@ -333,7 +333,7 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
             );
         }
 
-        await cpp.exec(`mkdir -p ${trialLocalTempFolder}`);
+        await execCommand(`mkdir -p ${trialLocalTempFolder}`);
 
         const installScriptContent: string = CONTAINER_INSTALL_NNI_SHELL_FORMAT;
         // Write NNI installation file to local tmp files
