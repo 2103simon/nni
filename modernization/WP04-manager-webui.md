@@ -79,4 +79,4 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: [B03.2](build/B03.md) exact local v4 manifest/lockfile and dist/main.js verified. B03.4 focused SQL/database store tests passed with --no-strip-types in isolated HOME. PR #9 merged, final Python CI passed. B03.5 startup static review: REST listen omits bind host, so probe network namespace isolation before startup; config staging and production install pending.
+Next action: [B03.2](build/B03.md) exact local v4 manifest/lockfile and dist/main.js verified. B03.4 focused SQL/database store tests passed with --no-strip-types in isolated HOME. PR #9 merged, final Python CI passed. B03.3 local config staging verified, clean detached integration checkout. B03.5 network namespace preflight passed (only loopback); isolated idle-manager REST/startup/shutdown probe next. Production install pending.

@@ -97,6 +97,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #9 merged at 55d4872d28b52c8518b4d785d50113d21abba0cd; final Python 3.11/3.14 jobs succeeded ([run 47060660931](https://github.com/2103simon/nni/actions/runs/47060660931)). B03.2 verified and F04-05/F04-10 resolved in tested Linux native scope. B03.5 startup review found REST listens without explicit bind host; isolated network namespace preferred for first probe, no public exposure. Config staging, focused loader follow-up, broader manager tests, loopback and production install remain open.
 
+- 2026-12-03: maintainer synced clean detached build worktree at a5c1235, staged manager config (diff -qr empty) and confirmed dist/main.js. B03.3 verified locally. WSL2 unprivileged user/network namespace probe exit 0, only loopback IPv4/IPv6 addresses. B03.5a isolated idle-manager REST/startup/shutdown probe next, no actual startup yet.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
