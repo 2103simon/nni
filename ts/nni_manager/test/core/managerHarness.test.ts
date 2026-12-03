@@ -17,10 +17,12 @@ describe('manager integration test harness', () => {
         assert.throws(() => managerTestPython(env, path.resolve('other-home')), /NNI_TEST_HOME/);
     });
 
-    it('requires an explicit absolute interpreter and rejects shell metacharacters', () => {
+    it('requires an explicit absolute interpreter and preserves literal path characters', () => {
         assert.throws(() => managerTestPython({ NNI_TEST_HOME: home }, home), /NNI_TEST_PYTHON/);
         assert.throws(() => managerTestPython({ ...env, NNI_TEST_PYTHON: 'python' }, home), /NNI_TEST_PYTHON/);
-        assert.throws(() => managerTestPython({ ...env, NNI_TEST_PYTHON: python + ';echo' }, home), /NNI_TEST_PYTHON/);
+        assert.throws(() => managerTestPython({ ...env, NNI_TEST_PYTHON: python + '\0' }, home), /NNI_TEST_PYTHON/);
+        const literal = python + ' with spaces;literal';
+        assert.equal(managerTestPython({ ...env, NNI_TEST_PYTHON: literal }, home), literal);
         assert.equal(managerTestPython(env, home), python);
     });
 
