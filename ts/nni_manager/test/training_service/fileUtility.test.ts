@@ -6,22 +6,9 @@ import * as assert from 'assert';
 import * as chai from 'chai';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as tar from 'tar';
+import * as os from 'os';
+import { extractSync } from 'tar';
 import { execCopydir, tarAdd, validateCodeDir } from '../../training_service/common/util';
-
-const deleteFolderRecursive = (filePath: string) => {
-    if (fs.existsSync(filePath)) {
-        fs.readdirSync(filePath).forEach((file, _index) => {
-            const curPath = path.join(filePath, file);
-            if (fs.lstatSync(curPath).isDirectory()) { // recurse
-                deleteFolderRecursive(curPath);
-            } else { // delete file
-                fs.unlinkSync(curPath);
-            }
-        });
-        fs.rmdirSync(filePath);
-    }
-};
 
 describe('fileUtility', () => {
     /*
@@ -31,10 +18,14 @@ describe('fileUtility', () => {
     - Add to tar
     */
 
-    const sourceDir = 'test-fileUtilityTestSource';
-    const destDir = 'test-fileUtilityTestDest';
+    let fixtureRoot: string | undefined;
+    let sourceDir: string;
+    let destDir: string;
 
     beforeEach(() => {
+        fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nni-file-utility-'));
+        sourceDir = path.join(fixtureRoot, 'source');
+        destDir = path.join(fixtureRoot, 'dest');
         fs.mkdirSync(sourceDir);
         fs.writeFileSync(path.join(sourceDir, '.nniignore'), 'abc\nxyz');
         fs.writeFileSync(path.join(sourceDir, 'abc'), '123');
@@ -54,10 +45,9 @@ describe('fileUtility', () => {
     });
 
     afterEach(() => {
-        deleteFolderRecursive(sourceDir);
-        deleteFolderRecursive(destDir);
-        if (fs.existsSync(`${destDir}.tar`)) {
-            fs.unlinkSync(`${destDir}.tar`);
+        if (fixtureRoot !== undefined) {
+            fs.rmSync(fixtureRoot, { recursive: true, force: true });
+            fixtureRoot = undefined;
         }
     });
 
@@ -96,20 +86,29 @@ describe('fileUtility', () => {
 
     it('Test tar file', async () => {
         const tarPath = `${destDir}.tar`;
+        fs.writeFileSync(path.join(sourceDir, 'empty.txt'), '');
+        const executable = path.join(sourceDir, 'run.sh');
+        fs.writeFileSync(executable, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+        if (process.platform !== 'win32') {
+            fs.chmodSync(executable, 0o755);
+        }
         await tarAdd(tarPath, sourceDir);
         assert.ok(fs.existsSync(tarPath));
         fs.mkdirSync(destDir);
-        tar.extract({
-            file: tarPath,
-            cwd: destDir,
-            sync: true
-        })
-        assert.ok(fs.existsSync(path.join(destDir, 'abcd')));
+        extractSync({ file: tarPath, cwd: destDir, chmod: true });
+        assert.strictEqual(fs.readFileSync(path.join(destDir, 'abcd'), 'utf8'), '1234');
         assert.ok(!fs.existsSync(path.join(destDir, 'abc')));
+        assert.ok(!fs.existsSync(path.join(destDir, 'xyz')));
+        assert.ok(fs.statSync(path.join(destDir, 'xx')).isDirectory());
+        assert.strictEqual(fs.statSync(path.join(destDir, 'empty.txt')).size, 0);
+        assert.strictEqual(fs.readFileSync(path.join(destDir, 'run.sh'), 'utf8'), '#!/bin/sh\nexit 0\n');
+        if (process.platform !== 'win32') {
+            assert.strictEqual(fs.statSync(path.join(destDir, 'run.sh')).mode & 0o777, 0o755);
+        }
     });
 
     it('Validate code ok', async () => {
-        assert.doesNotThrow(async () => validateCodeDir(sourceDir));
+        assert.ok(await validateCodeDir(sourceDir) > 0);
     });
 
     it('Validate code too many files', async () => {
@@ -128,6 +127,6 @@ describe('fileUtility', () => {
         for (let i = 0; i < 2000; ++i)
             fs.writeFileSync(path.join(sourceDir, `${i}.txt`), 'a');
         fs.writeFileSync(path.join(sourceDir, '.nniignore'), '*.txt');
-        assert.doesNotThrow(async () => validateCodeDir(sourceDir));
+        assert.ok(await validateCodeDir(sourceDir) > 0);
     });
 });
