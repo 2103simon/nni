@@ -109,6 +109,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: B03.5b cross-language compiled Node TunerServer/Python TunerCommandChannel passed IN/ID/GE/TR/TE, payload/version metadata, disconnect and exit 0 with Python 3.14.4/websockets 17.4. Verified scoped exchange; F02-09 cleanup/retry still open. B03.5c first actual local CPU GridSearch six-trial lifecycle via direct compiled manager + canonical REST config next; PID namespace preflight and all results pending.
 
+- 2026-12-03: B03.5c first actual local GridSearch submitted, Python dispatcher initialized and sent two parameter combinations, but manager crashed with unhandled UDP ENETUNREACH 192.0.2.0:1 (F04-13 REPRODUCED). Root cause in getIPV4Address, optional debug metadata collector; focused async rejection/socket cleanup candidate on topic branch, tests pending. Node DEP0190 shell+args warning tracked separately as F04-14. No completed trials or metrics verified.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
