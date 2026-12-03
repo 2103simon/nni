@@ -3,7 +3,7 @@
 
 'use strict';
 
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import fs from 'fs';
 import chai from 'chai';
 import chaiAsPromised from 'chai-as-promised';
@@ -50,7 +50,7 @@ describe('ShellExecutor test', () => {
         chai.should();
         chai.use(chaiAsPromised);
         if (!fs.existsSync(LOCALFILE)){
-            await cpp.exec(`echo '1234' > ${LOCALFILE}`);
+            await execCommand(`echo '1234' > ${LOCALFILE}`);
         }
         prepareUnitTest();
     });
