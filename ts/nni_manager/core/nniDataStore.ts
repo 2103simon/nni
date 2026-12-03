@@ -269,7 +269,7 @@ class NNIDataStore implements DataStore {
             hParam = JSON.parse(hParamStr);
 
             return hParam;
-        } catch (err) {
+        } catch {
             this.log.error(`Hyper parameter needs to be in json format: ${hParamStr}`);
 
             return undefined;
