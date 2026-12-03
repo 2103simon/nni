@@ -9,11 +9,8 @@ export function managerTestPython(env: NodeJS.ProcessEnv, home: string): string 
         throw new Error('Set NNI_TEST_HOME to a fresh isolated HOME before running manager integration tests');
     }
     const python = env['NNI_TEST_PYTHON'];
-    // The existing dispatcher uses a shell. Reject paths that would require
-    // shell quoting until the separate F04-14 production fix is reviewed.
-    const safePath = process.platform === 'win32' ? /^[a-zA-Z0-9_./:\\-]+$/ : /^[a-zA-Z0-9_./-]+$/;
-    if (!python || !path.isAbsolute(python) || !safePath.test(python)) {
-        throw new Error('Set NNI_TEST_PYTHON to an absolute, shell-safe interpreter path');
+    if (!python || !path.isAbsolute(python) || python.includes('\0')) {
+        throw new Error('Set NNI_TEST_PYTHON to an absolute interpreter path');
     }
     return python;
 }
