@@ -107,6 +107,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: at 3665c8d, isolated existing Node WebSocket regression suite passed all 7 tests in 235ms, exit 0 (message exchange, reconnect, error and shutdown included). B03.5b Node-side scope passed; Python TunerCommandChannel exchange and active experiment lifecycle remain pending.
 
+- 2026-12-03: B03.5b cross-language compiled Node TunerServer/Python TunerCommandChannel passed IN/ID/GE/TR/TE, payload/version metadata, disconnect and exit 0 with Python 3.14.4/websockets 17.4. Verified scoped exchange; F02-09 cleanup/retry still open. B03.5c first actual local CPU GridSearch six-trial lifecycle via direct compiled manager + canonical REST config next; PID namespace preflight and all results pending.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
