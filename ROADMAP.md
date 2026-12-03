@@ -109,6 +109,16 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: B03.5b cross-language compiled Node TunerServer/Python TunerCommandChannel passed IN/ID/GE/TR/TE, payload/version metadata, disconnect and exit 0 with Python 3.14.4/websockets 17.4. Verified scoped exchange; F02-09 cleanup/retry still open. B03.5c first actual local CPU GridSearch six-trial lifecycle via direct compiled manager + canonical REST config next; PID namespace preflight and all results pending.
 
+- 2026-12-03: B03.5c first actual local GridSearch submitted, Python dispatcher initialized and sent two parameter combinations, but manager crashed with unhandled UDP ENETUNREACH 192.0.2.0:1 (F04-13 REPRODUCED). Root cause in getIPV4Address, optional debug metadata collector; focused async rejection/socket cleanup candidate on topic branch, tests pending. Node DEP0190 shell+args warning tracked separately as F04-14. No completed trials or metrics verified.
+
+- 2026-12-03: PR #11 initial IPv4 error-handling candidate failed tsc (exit 2, TS7006/TS2345); @types/node 18.15.0 callback declaration incompatible with error parameter. Revised to connect/error events, retaining cleanup and rejection semantics without dependency changes. Build and runtime validation pending.
+
+- 2026-12-03: PR #11 event-based revision 4fef59f6 compiled (exit 0), 3 IPv4 discovery regression tests passed (5ms, exit 0), both Python core CI jobs green ([run 47064778849](https://github.com/2103simon/nni/actions/runs/47064778849)). Real no-route probe, routed success and GridSearch lifecycle validation remain pending.
+
+- 2026-12-03: revised PR #11 let real GridSearch reach DONE, six SUCCEEDED trials, six FINAL metrics, but exact-value check failed (four incorrect parameter/metric associations). F04-15 REPRODUCED: V3asV1 shared FIFO assigns parameters by request arrival order, not trial identity. Separate fix planned using existing explicit trial IDs; preserve concurrency and assertions. Smoke exit 1, SIGTERM cleanup logged complete; normal DELETE shutdown not reached. PR #11 targeted socket validation pending; B03.5c remains open.
+
+- 2026-12-03: PR #11 compiled IPv4 diagnostic passed twice each in fresh isolated offline and controlled routed namespaces (asserted ENETUNREACH and 192.0.2.2 respectively, both exit 0). Both core Python CI jobs passed at bf0c93f ([run 47066150775](https://github.com/2103simon/nni/actions/runs/47066150775)). F04-13 local gates passed; final CI and merge pending. F04-15 remains a separate correctness blocker; B03.5c not verified.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.

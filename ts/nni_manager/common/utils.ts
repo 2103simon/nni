@@ -168,24 +168,21 @@ async function getIPV4Address(): Promise<string> {
         return cachedIpv4Address;
     }
 
-    // creates "udp connection" to a non-exist target, and get local address of the connection.
-    // since udp is connectionless, this does not send actual packets.
+    // Discover the source address selected by the routing table. UDP connect
+    // does not send packets, but it can fail when no route is available.
     const socket = dgram.createSocket('udp4');
-    socket.connect(1, '192.0.2.0');
-    for (let i = 0; i < 10; i++) {  // wait the system to initialize "connection"
-        await timersPromises.setTimeout(1);
-        try {
-            cachedIpv4Address = socket.address().address;
-            socket.close();
-            return cachedIpv4Address;
-        } catch (error) {
-            /* retry */
-        }
+    try {
+        await new Promise<void>((resolve, reject) => {
+            // Listen for both connection and implicit bind errors.
+            socket.once('connect', resolve);
+            socket.on('error', reject);
+            socket.connect(1, '192.0.2.0');
+        });
+        cachedIpv4Address = socket.address().address;
+        return cachedIpv4Address;
+    } finally {
+        socket.close();
     }
-
-    cachedIpv4Address = socket.address().address;  // if it still fails, throw the error
-    socket.close();
-    return cachedIpv4Address;
 }
 
 /**
