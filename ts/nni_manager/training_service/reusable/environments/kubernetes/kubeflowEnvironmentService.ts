@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import cpp from 'child-process-promise';
+import { execCommand } from 'common/exec_command';
 import fs from 'fs';
 import path from 'path';
 import { KubeflowConfig, toMegaBytes } from 'common/experimentConfig';
@@ -107,8 +107,8 @@ export class KubeflowEnvironmentService extends KubernetesEnvironmentService {
         } else {
             try {
                 // copy envs and run.sh from environments-temp to nfs-root(mounted)
-                await cpp.exec(`mkdir -p ${this.nfsRootDir}/${destDirectory}`);
-                await cpp.exec(`cp -r ${srcDirectory}/* ${this.nfsRootDir}/${destDirectory}`);
+                await execCommand(`mkdir -p ${this.nfsRootDir}/${destDirectory}`);
+                await execCommand(`cp -r ${srcDirectory}/* ${this.nfsRootDir}/${destDirectory}`);
             } catch (uploadError) {
                 return Promise.reject(uploadError);
             }
