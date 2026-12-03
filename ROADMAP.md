@@ -103,6 +103,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #10 idle shutdown candidate compiled, 15 focused tests passed twice, and unchanged isolated idle manager smoke passed (manager and smoke exit 0). F04-12 fix validated in idle scope; both Python core CI jobs passed at 0196fb8 ([run 47062169434](https://github.com/2103simon/nni/actions/runs/47062169434)). Final documentation CI and maintainer merge pending; WebSocket/active lifecycle and partial-init shutdown remain unverified.
 
+- 2026-12-03: PR #10 merged at 6e345f0b00d175fe53914f4e78e697c6b91a5489, both final Python core CI jobs passed ([run 47062443100](https://github.com/2103simon/nni/actions/runs/47062443100)). F04-12 resolved in idle scope; B03.5a verified. B03.5b static protocol review complete, existing Node WebSocket tests and Python tuner command-channel exchange next; active and partial-init lifecycle remain open.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
