@@ -34,7 +34,7 @@ export class WsChannelClient extends WsChannel {
     public async connect(): Promise<void> {
         this.logger.debug('Connecting to', this.url);
         const ws = new WebSocket(this.url, { maxPayload });
-        await this.setConnection(ws, true),
+        await this.setConnection(ws, true);
         this.logger.debug('Connected');
     }
 
