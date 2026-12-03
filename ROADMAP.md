@@ -99,6 +99,10 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: maintainer synced clean detached build worktree at a5c1235, staged manager config (diff -qr empty) and confirmed dist/main.js. B03.3 verified locally. WSL2 unprivileged user/network namespace probe exit 0, only loopback IPv4/IPv6 addresses. B03.5a isolated idle-manager REST/startup/shutdown probe next, no actual startup yet.
 
+- 2026-12-03: B03.5a isolated manager startup, SQLite init, status INITIALIZED, version and empty trial-jobs passed. REST DELETE accepted but manager exited 1: undefined experimentProfile.id in setStatus/stopExperimentTopHalf. F04-12 REPRODUCED; narrow idle-only shutdown candidate and regression tests on separate topic branch, validation pending. Existing active shutdown path unchanged.
+
+- 2026-12-03: PR #10 idle shutdown candidate compiled, 15 focused tests passed twice, and unchanged isolated idle manager smoke passed (manager and smoke exit 0). F04-12 fix validated in idle scope; both Python core CI jobs passed at 0196fb8 ([run 47062169434](https://github.com/2103simon/nni/actions/runs/47062169434)). Final documentation CI and maintainer merge pending; WebSocket/active lifecycle and partial-init shutdown remain unverified.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
