@@ -142,7 +142,7 @@ function prepareUnitTest(): void {
     const sqliteFile: string = path.join(getDefaultDatabaseDir(), 'nni.sqlite');
     try {
         fs.unlinkSync(sqliteFile);
-    } catch (err) {
+    } catch {
         // file not exists, good
     }
 }
@@ -274,7 +274,7 @@ async function isAlive(pid: any): Promise<boolean> {
                 alive = true;
             }
         }
-        catch (error) {
+        catch {
             //ignore
         }
     }
@@ -282,7 +282,7 @@ async function isAlive(pid: any): Promise<boolean> {
         try {
             await execCommand(`kill -0 ${pid}`);
             alive = true;
-        } catch (error) {
+        } catch {
             //ignore
         }
     }
@@ -302,7 +302,7 @@ async function killPid(pid: any): Promise<void> {
         else {
             await execCommand(`kill -9 ${pid}`);
         }
-    } catch (error) {
+    } catch {
         // pid does not exist, do nothing here
     }
     deferred.resolve();
