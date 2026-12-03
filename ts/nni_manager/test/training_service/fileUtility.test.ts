@@ -7,7 +7,7 @@ import * as chai from 'chai';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { extractSync } from 'tar';
+import { extractSync, listSync } from 'tar';
 import { execCopydir, tarAdd, validateCodeDir } from '../../training_service/common/util';
 
 describe('fileUtility', () => {
@@ -105,6 +105,32 @@ describe('fileUtility', () => {
         if (process.platform !== 'win32') {
             assert.strictEqual(fs.statSync(path.join(destDir, 'run.sh')).mode & 0o777, 0o755);
         }
+    });
+
+    it('archives each permitted path once without reintroducing ignored descendants', async () => {
+        const tarPath = `${destDir}.tar`;
+        await tarAdd(tarPath, sourceDir);
+
+        const entries: string[] = [];
+        listSync({
+            file: tarPath,
+            onEntry: entry => { entries.push(entry.path.replace(/\/$/, '')); }
+        });
+
+        const expected = [
+            '.nniignore', 'abcd', 'www', 'www/.nniignore', 'www/qq',
+            'xx', 'xyy', 'xyy/.nniignore', 'xyy/pp'
+        ];
+        assert.deepStrictEqual(entries.sort(), expected.sort());
+
+        fs.mkdirSync(destDir);
+        extractSync({ file: tarPath, cwd: destDir, chmod: true });
+        for (const name of ['abc', 'xyz', 'xyy/abc', 'xyy/qq', 'www/abc', 'www/pp']) {
+            assert.ok(!fs.existsSync(path.join(destDir, name)), name);
+        }
+        assert.strictEqual(fs.readFileSync(path.join(destDir, 'xyy', 'pp'), 'utf8'), '1234');
+        assert.strictEqual(fs.readFileSync(path.join(destDir, 'www', 'qq'), 'utf8'), '1234');
+        assert.ok(fs.statSync(path.join(destDir, 'xx')).isDirectory());
     });
 
     it('Validate code ok', async () => {
