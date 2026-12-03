@@ -111,6 +111,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: B03.5c first actual local GridSearch submitted, Python dispatcher initialized and sent two parameter combinations, but manager crashed with unhandled UDP ENETUNREACH 192.0.2.0:1 (F04-13 REPRODUCED). Root cause in getIPV4Address, optional debug metadata collector; focused async rejection/socket cleanup candidate on topic branch, tests pending. Node DEP0190 shell+args warning tracked separately as F04-14. No completed trials or metrics verified.
 
+- 2026-12-03: PR #11 initial IPv4 error-handling candidate failed tsc (exit 2, TS7006/TS2345); @types/node 18.15.0 callback declaration incompatible with error parameter. Revised to connect/error events, retaining cleanup and rejection semantics without dependency changes. Build and runtime validation pending.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.

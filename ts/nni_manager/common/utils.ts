@@ -173,15 +173,10 @@ async function getIPV4Address(): Promise<string> {
     const socket = dgram.createSocket('udp4');
     try {
         await new Promise<void>((resolve, reject) => {
-            // Also handle errors from the implicit bind before connect.
-            socket.once('error', reject);
-            socket.connect(1, '192.0.2.0', error => {
-                if (error) {
-                    reject(error);
-                } else {
-                    resolve();
-                }
-            });
+            // Listen for both connection and implicit bind errors.
+            socket.once('connect', resolve);
+            socket.on('error', reject);
+            socket.connect(1, '192.0.2.0');
         });
         cachedIpv4Address = socket.address().address;
         return cachedIpv4Address;

@@ -20,16 +20,14 @@ describe('common/utils IPv4 discovery', () => {
                 created++;
                 const socket = new EventEmitter();
                 return Object.assign(socket, {
-                    connect: (port: number, address: string, callback: (err?: Error) => void) => {
+                    connect: (port: number, address: string) => {
                         assert.equal(port, 1);
                         assert.equal(address, '192.0.2.0');
                         queueMicrotask(() => {
-                            if (kind === 'bind') {
+                            if (kind === 'bind' || kind === 'connect') {
                                 socket.emit('error', error);
-                            } else if (kind === 'connect') {
-                                callback(error);
                             } else {
-                                callback();
+                                socket.emit('connect');
                             }
                         });
                     },
