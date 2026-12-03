@@ -117,6 +117,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: revised PR #11 let real GridSearch reach DONE, six SUCCEEDED trials, six FINAL metrics, but exact-value check failed (four incorrect parameter/metric associations). F04-15 REPRODUCED: V3asV1 shared FIFO assigns parameters by request arrival order, not trial identity. Separate fix planned using existing explicit trial IDs; preserve concurrency and assertions. Smoke exit 1, SIGTERM cleanup logged complete; normal DELETE shutdown not reached. PR #11 targeted socket validation pending; B03.5c remains open.
 
+- 2026-12-03: PR #11 compiled IPv4 diagnostic passed twice each in fresh isolated offline and controlled routed namespaces (asserted ENETUNREACH and 192.0.2.2 respectively, both exit 0). Both core Python CI jobs passed at bf0c93f ([run 47066150775](https://github.com/2103simon/nni/actions/runs/47066150775)). F04-13 local gates passed; final CI and merge pending. F04-15 remains a separate correctness blocker; B03.5c not verified.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
