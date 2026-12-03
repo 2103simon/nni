@@ -121,7 +121,7 @@ class NNITensorboardManager implements TensorboardManager {
             if (/\d+(.\d+)*/.test(tensorboardVersion)) {
                 this.tensorboardVersion = tensorboardVersion;
             }
-        } catch (error) {
+        } catch {
             this.log.warning(`Tensorboard may not installed, if you want to use tensorboard, please check if tensorboard installed.`);
         }
     }

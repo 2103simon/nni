@@ -263,7 +263,7 @@ export class Worker {
         for (const file of ['trial.log', 'trial.stdout', 'trial.stderr']) {
             try {
                 await this.ssh.download(path.join(remoteDir, file), path.join(localDir, file));
-            } catch (error) {
+            } catch {
                 this.log.warning(`Cannot download ${file} of ${trialId}`);
             }
         }

@@ -165,7 +165,7 @@ abstract class KubernetesTrainingService {
             if (['RUNNING', 'WAITING', 'UNKNOWN'].includes(kubernetesTrialJob.status)) {
                 try {
                     await this.cancelTrialJob(trialJobId);
-                } catch (error) {
+                } catch {
                     // DONT throw error during cleanup
                 }
                 kubernetesTrialJob.status = 'SYS_CANCELED';

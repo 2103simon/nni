@@ -157,7 +157,7 @@ export namespace AzureStorageClientUtility {
                     deferred.resolve(false);
                     return deferred.promise;
                 }
-            } catch (error) {
+            } catch {
                 deferred.resolve(false);
 
                 return deferred.promise;

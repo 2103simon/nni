@@ -24,7 +24,12 @@
         "@typescript-eslint/no-inferrable-types": 0,
         "no-inner-declarations": 0,
         "@typescript-eslint/explicit-function-return-type": "error",
-        "@typescript-eslint/no-var-requires": 0,
+        "@typescript-eslint/no-require-imports": 0,
+        "@typescript-eslint/adjacent-overload-signatures": "error",
+        "no-empty-function": 0,
+        "@typescript-eslint/no-empty-function": "error",
+        "no-loss-of-precision": "error",
+        "no-extra-semi": "error",
         "@typescript-eslint/no-non-null-assertion": 0,
 
         "@typescript-eslint/no-unused-vars": [
