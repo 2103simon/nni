@@ -87,6 +87,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: B03.2 candidate sqlite3 6.0.1 / node-gyp 12.4.0 resolves invalid SQLite gyp dependency; v3 clean script-free install and npm ls passed. Normal lifecycle reached C++ on Python 3.14.4, no distutils failure, but NAN 2.17.0 V8 failures in optional CPU/SSH bindings (F04-10 REPRODUCED). SQLite 6.0.1 engine 3.52.0 basic SQL smoke passed. v4 targeted NAN 2.30.0 lockfile update reviewed and committed for draft PR; native rerun/forced SQLite source build/persistence/TS pending. Archived SQLite upstream and deprecated prebuild-install tracked. See [B03](modernization/build/B03.md).
 
+- 2026-12-03: PR #9 v4 native lifecycle succeeded on Node 24.23.0/Python 3.14.4/gyp 12.4.0/NAN 2.30.0: 667 packages in 10s, exit 0; CPU and SSH native addons both linked successfully and binaries present. F04-05/F04-10 candidate compilation validated, not integrated. Both core CI checks passed at edf2f1a ([run 47058213499](https://github.com/2103simon/nni/actions/runs/47058213499)). Native loading, forced SQLite source build and persistence, TypeScript and maintainer review still pending.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
