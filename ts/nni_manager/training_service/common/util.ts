@@ -215,6 +215,9 @@ export async function tarAdd(tarPath: string, sourcePath: string): Promise<void>
             gzip: true,
             file: tarPath,
             cwd: sourcePath,
+            // The walker already supplies every permitted descendant.
+            // Recursing again would bypass .nniignore and duplicate entries.
+            noDirRecurse: true,
         },
         fileList
     );
