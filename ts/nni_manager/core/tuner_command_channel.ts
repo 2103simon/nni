@@ -62,6 +62,11 @@ class TunerServer {
         }
     }
 
+    // Test harness needs to distinguish an allocated interface from a connected channel.
+    public hasConnectedForTest(): boolean {
+        return this.channel !== undefined;
+    }
+
     // TODO: for unit test only
     public async stop(): Promise<void> {
         await this.server.shutdown();
@@ -96,6 +101,10 @@ class TunerServer {
 let server: TunerServer = new TunerServer();
 
 export namespace UnitTestHelpers {
+    export function hasConnected(): boolean {
+        return server.hasConnectedForTest();
+    }
+
     export function reset(): void {
         server = new TunerServer();
     }
