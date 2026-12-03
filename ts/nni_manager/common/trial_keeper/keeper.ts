@@ -26,7 +26,7 @@ import { EventEmitter } from 'events';
 import fs from 'fs/promises';
 import path from 'path';
 
-import tar from 'tar';
+import { extract } from 'tar';
 
 import type { Command } from 'common/command_channel/interface';
 import { HttpChannelServer } from 'common/command_channel/http';
@@ -125,7 +125,8 @@ export class TrialKeeper {
             name
         );
         await fs.mkdir(extractDir, { recursive: true });
-        await tar.extract({ cwd: extractDir, file: tarPath });
+        // tar 8 makes chmod opt-in; retain the previous extraction mode behavior.
+        await extract({ cwd: extractDir, file: tarPath, chmod: true });
 
         this.registerDirectory(name, extractDir);
     }
