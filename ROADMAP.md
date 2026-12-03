@@ -121,6 +121,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #11 merged d924fd5, both final Python core CI jobs passed ([run 47066510979](https://github.com/2103simon/nni/actions/runs/47066510979)). F04-13 resolved in tested scope. F04-15 candidate reserves trial identity before launch, removes shared parameter FIFO and tests reverse-order/early/resume/retry/unknown requests. Build and actual six-trial exact-metric lifecycle pending; remote early-delivery behavior unverified.
 
+- 2026-12-03: PR #12 candidate local gates passed as reported by maintainer (manager compilation and all six focused adapter tests); supplied isolated Python 3.14.4 GridSearch transcript shows DONE, six SUCCEEDED jobs, six unique exact metrics (4,5,1,2,0,1), matching stored parameter/metric IDs, normal REST DELETE and manager/outer exit 0. Core Python CI passed at 0e59904 ([run 47068178004](https://github.com/2103simon/nni/actions/runs/47068178004)). Exact local HEAD, version recheck and focused test raw output not supplied; maintainer confirmed all requested checks passed. F04-15 candidate validated in tested local scope; B03.5c closure awaits final documentation CI and merge. B03.4 durable test loader and reviewed regression coverage next.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
