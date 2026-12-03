@@ -119,6 +119,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #11 compiled IPv4 diagnostic passed twice each in fresh isolated offline and controlled routed namespaces (asserted ENETUNREACH and 192.0.2.2 respectively, both exit 0). Both core Python CI jobs passed at bf0c93f ([run 47066150775](https://github.com/2103simon/nni/actions/runs/47066150775)). F04-13 local gates passed; final CI and merge pending. F04-15 remains a separate correctness blocker; B03.5c not verified.
 
+- 2026-12-03: PR #11 merged d924fd5, both final Python core CI jobs passed ([run 47066510979](https://github.com/2103simon/nni/actions/runs/47066510979)). F04-13 resolved in tested scope. F04-15 candidate reserves trial identity before launch, removes shared parameter FIFO and tests reverse-order/early/resume/retry/unknown requests. Build and actual six-trial exact-metric lifecycle pending; remote early-delivery behavior unverified.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.

@@ -10,6 +10,7 @@ import { Deferred } from 'common/deferred';
 import type { TrainingServiceConfig } from 'common/experimentConfig';
 import globals from 'common/globals';
 import { getLogger } from 'common/log';
+import { uniqueString } from 'common/utils';
 import {
     TrainingService, TrialJobApplicationForm, TrialJobDetail, TrialJobMetric
 } from 'common/trainingService';
@@ -45,7 +46,7 @@ export class V3asV1 implements TrainingService {
     private startDeferred: Deferred<void> = new Deferred();
 
     private trialJobs: Record<string, MutableTrialJobDetail> = {};
-    private parameters: Parameter[] = [];
+    private creatingTrialIds: Set<string> = new Set();
     private allocatedParameters: Map<string, Parameter> = new Map();
 
     private environments: EnvironmentInfo[] = [];
@@ -82,30 +83,13 @@ export class V3asV1 implements TrainingService {
 
         if (form.id && form.envId) {  // resume trial
             submitTime = Date.now();
-            try {
-                trialId = await this.v3.createTrial(
-                    form.envId,
-                    this.config.trialCommand,
-                    'trial_code',
-                    form.sequenceId,
-                    form.id
-                );
-
-                if (trialId) {
-                    envId = form.envId;
-                    logger.debug(`Resumed trial ${trialId} in environment ${envId}`);
-                } else {
-                    logger.warning(`Failed to resume trial ${form.id} in environment ${form.envId}`);
-                }
-            } catch (error) {
-                logger.error('Exception when resuming trial', form, ':', error);
+            trialId = await this.createTrialForForm(form.envId, form.id, form);
+            if (trialId) {
+                envId = form.envId;
+                logger.debug(`Resumed trial ${trialId} in environment ${envId}`);
+            } else {
+                logger.warning(`Failed to resume trial ${form.id} in environment ${form.envId}`);
             }
-        }
-
-        if (trialId === null) {
-            this.parameters.push(form.hyperParameters.value);
-        } else {
-            this.allocatedParameters.set(trialId, form.hyperParameters.value);
         }
 
         while (trialId === null) {
@@ -115,11 +99,11 @@ export class V3asV1 implements TrainingService {
                 continue;
             }
             submitTime = Date.now();
-            try {
-                trialId = await this.v3.createTrial(envId, this.config.trialCommand, 'trial_code', form.sequenceId);
-            } catch (error) {
-                logger.error('Exception when create trial', form, ':', error);
-            }
+            let id: string;
+            do {
+                id = uniqueString(5);
+            } while (id === form.id || this.creatingTrialIds.has(id) || this.trialJobs[id] !== undefined);
+            trialId = await this.createTrialForForm(envId, id, form);
         }
 
         let trial: MutableTrialJobDetail;
@@ -151,6 +135,30 @@ export class V3asV1 implements TrainingService {
 
         this.trialJobs[trialId] = trial;
         return trial;
+    }
+
+    // Reserve the identity and its parameters before the process can request them.
+    private async createTrialForForm(envId: string, id: string, form: TrialJobApplicationForm): Promise<string | null> {
+        if (this.creatingTrialIds.has(id) || this.allocatedParameters.has(id) || this.trialJobs[id] !== undefined) {
+            throw new Error(`Trial ID already in use: ${id}`);
+        }
+        this.creatingTrialIds.add(id);
+        this.allocatedParameters.set(id, form.hyperParameters.value);
+        let createdId: string | null = null;
+        try {
+            createdId = await this.v3.createTrial(envId, this.config.trialCommand, 'trial_code', form.sequenceId, id);
+        } catch (error) {
+            logger.error('Exception when create trial', form, ':', error);
+        } finally {
+            this.creatingTrialIds.delete(id);
+            if (createdId !== id) {
+                this.allocatedParameters.delete(id);
+            }
+        }
+        if (createdId !== null && createdId !== id) {
+            throw new Error(`Training service returned trial ID ${createdId} instead of ${id}`);
+        }
+        return createdId;
     }
 
     public async updateTrialJob(_trialJobId: string, _form: TrialJobApplicationForm): Promise<TrialJobDetail> {
@@ -219,6 +227,7 @@ export class V3asV1 implements TrainingService {
         } catch (error) {
             logger.error('Exception when stop:', error);
         }
+        this.allocatedParameters.clear();
         this.runDeferred.resolve();
     }
 
@@ -234,13 +243,12 @@ export class V3asV1 implements TrainingService {
         await this.v3.init();
 
         this.v3.onRequestParameter(async (trialId) => {
-            if (this.allocatedParameters.has(trialId)) {
-                await this.v3.sendParameter(trialId, this.allocatedParameters.get(trialId)!);
+            const parameter = this.allocatedParameters.get(trialId);
+            if (parameter !== undefined) {
+                await this.v3.sendParameter(trialId, parameter);
                 this.allocatedParameters.delete(trialId);
-            } else if (this.parameters.length > 0) {
-                await this.v3.sendParameter(trialId, this.parameters.shift()!);
             } else {
-                logger.error('No parameters available');
+                logger.error(`No parameters available for trial ${trialId}`);
             }
         });
         this.v3.onMetric(async (trialId, metric) => {
@@ -255,6 +263,7 @@ export class V3asV1 implements TrainingService {
             this.trialJobs[trialId].startTime = timestamp;
         });
         this.v3.onTrialEnd(async (trialId, timestamp, exitCode) => {
+            this.allocatedParameters.delete(trialId);
             const trial = this.trialJobs[trialId];
             if (exitCode === 0) {
                 trial.status = 'SUCCEEDED';
