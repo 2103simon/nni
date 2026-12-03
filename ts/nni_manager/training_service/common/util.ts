@@ -6,7 +6,7 @@ import cp from 'child_process';
 import fs from 'fs';
 import ignore from 'ignore';
 import path from 'path';
-import tar from 'tar';
+import { createSync } from 'tar';
 import { getLogger } from 'common/log';
 import { String } from 'typescript-string-operations';
 import { GPU_INFO_COLLECTOR_FORMAT_WINDOWS } from './gpuData';
@@ -210,12 +210,14 @@ export async function tarAdd(tarPath: string, sourcePath: string): Promise<void>
     for (const d of listDirWithIgnoredFiles(sourcePath, '', [])) {
         fileList.push(d);
     }
-    tar.create(
+    createSync(
         {
             gzip: true,
             file: tarPath,
-            sync: true,
             cwd: sourcePath,
+            // The walker already supplies every permitted descendant.
+            // Recursing again would bypass .nniignore and duplicate entries.
+            noDirRecurse: true,
         },
         fileList
     );

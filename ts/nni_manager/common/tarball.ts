@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import ignore, { Ignore } from 'ignore';
-import tar from 'tar';
+import { create } from 'tar';
 
 import { globals } from 'common/globals';
 import { Logger, getLogger } from 'common/log';
@@ -63,7 +63,7 @@ export async function createTarball(tarName: string, sourcePath: string): Promis
         cwd: sourcePath,
         portable: true,
     } as const;
-    await tar.create(opts, fileList);
+    await create(opts, fileList);
 
     return tarPath;
 }
