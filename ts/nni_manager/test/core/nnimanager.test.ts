@@ -11,7 +11,7 @@ import { IocShim } from 'common/ioc_shim';
 import { Database, DataStore, TrialJobInfo } from '../../common/datastore';
 import { Manager, TrialJobStatistics} from '../../common/manager';
 import { TrialJobDetail } from '../../common/trainingService';
-import { killPid } from '../../common/utils';
+import { managerTestPython, terminateTestDispatcher } from './managerHarness';
 import { NNIManager } from '../../core/nnimanager';
 import { SqlDB } from '../../core/sqlDatabase';
 import { NNIDataStore } from '../../core/nniDataStore';
@@ -67,7 +67,11 @@ let mockedInfo = {
     "logDir": null
 }
 
-let restServer: RestServer;
+let restServer: RestServer | undefined;
+let dataStore: DataStore | undefined;
+let stageManager: NNIManager | undefined;
+let canResume = false;
+let stageCleaned = false;
 
 async function initContainer(mode: string = 'create'): Promise<void> {
     // updating the action is not necessary for the correctness of the tests.
@@ -82,20 +86,20 @@ async function initContainer(mode: string = 'create'): Promise<void> {
     IocShim.bind(DataStore, NNIDataStore);
     IocShim.bind(Manager, NNIManager);
     IocShim.bind(TensorboardManager, NNITensorboardManager);
-    await IocShim.get<DataStore>(DataStore).init();
+    dataStore = IocShim.get<DataStore>(DataStore);
+    await dataStore.init();
 }
 
 async function prepareExperiment(): Promise<void> {
-    // globals.showLog();
-    // create ~/nni-experiments/.experiment
-    const expsFile = path.join(globals.args.experimentsDirectory, '.experiment');
-    if (!fs.existsSync(expsFile)) {
-        fs.writeFileSync(expsFile, '{}');
-    }
-    // clean the db file under the unittest experiment directory.
-    // NOTE: cannot remove the whole exp directory, it seems the directory is created before this line.
+    globals.args.pythonInterpreter = managerTestPython(process.env, os.homedir());
+    fs.accessSync(globals.args.pythonInterpreter, fs.constants.X_OK);
+
+    // Refuse existing data instead of deleting a database from the caller's HOME.
+    const expsFile = globals.paths.experimentsList;
     const unittestPath = path.join(globals.args.experimentsDirectory, globals.args.experimentId, 'db');
-    fs.rmSync(unittestPath, { recursive: true, force: true });
+    assert.isFalse(fs.existsSync(expsFile), 'Use a fresh isolated HOME, not an existing experiment registry');
+    assert.isFalse(fs.existsSync(unittestPath), 'Use a fresh isolated HOME, not an existing test database');
+    fs.writeFileSync(expsFile, '{}', { flag: 'wx' });
 
     // Write the experiment info to ~/nni-experiments/.experiment before experiment start.
     // Do not use file lock for simplicity.
@@ -107,6 +111,7 @@ async function prepareExperiment(): Promise<void> {
 
     await initContainer();
     nniManager = IocShim.get(Manager);
+    stageManager = nniManager;
 
     // if trainingService is assigned, startExperiment won't create training service again
     const manager = nniManager as any;
@@ -125,16 +130,56 @@ async function prepareExperiment(): Promise<void> {
             break;
     }
     assert.isAtLeast(manager.currSubmittedTrialNum, 2);
+    canResume = true;
 }
 
 async function cleanExperiment(): Promise<void> {
-    const manager: any = nniManager;
-    await killPid(manager.dispatcherPid);
-    manager.dispatcherPid = 0;
-    await manager.stopExperimentTopHalf();
-    await manager.stopExperimentBottomHalf();
-    await restServer.shutdown();
-    IocShim.clear();
+    const manager: any = stageManager;
+    let databaseClosed = false;
+    let tunerStopped = false;
+    stageCleaned = false;
+    try {
+        if (manager?.experimentProfile && manager.trainingService) {
+            // Prefer the normal TERMINATE handshake for a connected dispatcher.
+            if (UnitTestHelpers.hasConnected()) {
+                await manager.stopExperimentTopHalf();
+                tunerStopped = true;
+            }
+            // An allocated dispatcher interface does not imply a WebSocket
+            // connection. On failed startup, do not send TERMINATE to it.
+            // The finally block closes the channel and guards PID termination.
+            await manager.stopExperimentBottomHalf();
+            databaseClosed = true;
+        }
+    } finally {
+        try {
+            if (restServer && !tunerStopped) {
+                try {
+                    terminateTestDispatcher(manager?.dispatcherPid);
+                } finally {
+                    await UnitTestHelpers.stop();
+                }
+            }
+        } finally {
+            try {
+                if (dataStore && !databaseClosed) {
+                    await dataStore.close();
+                }
+            } finally {
+                try {
+                    if (restServer) {
+                        await restServer.shutdown();
+                    }
+                } finally {
+                    IocShim.clear();
+                    stageManager = undefined;
+                    dataStore = undefined;
+                    restServer = undefined;
+                }
+            }
+        }
+    }
+    stageCleaned = true;
 }
 
 async function testListTrialJobs(): Promise<void> {
@@ -319,7 +364,11 @@ describe('Unit test for nnimanager basic testing', function () {
 });
 
 async function resumeExperiment(): Promise<void> {
+    assert.isTrue(canResume && stageCleaned, 'Create-stage setup and cleanup must succeed before resume');
+    canResume = false;
+    stageCleaned = false;
     globals.reset();
+    globals.args.pythonInterpreter = managerTestPython(process.env, os.homedir());
     // the following function call show nnimanager.log in console
     // globals.showLog();
     // explicitly reset the websocket channel because it is singleton, does not work when two experiments
@@ -327,6 +376,7 @@ async function resumeExperiment(): Promise<void> {
     UnitTestHelpers.reset();
     await initContainer('resume');
     nniManager = IocShim.get(Manager);
+    stageManager = nniManager;
 
     // if trainingService is assigned, startExperiment won't create training service again
     const manager = nniManager as any;
