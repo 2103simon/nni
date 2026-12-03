@@ -6,8 +6,9 @@ import path from 'node:path';
 import { managerTestPython, terminateTestDispatcher } from './managerHarness';
 
 describe('manager integration test harness', () => {
-    const home = path.resolve('test-home');
-    const python = path.resolve('python');
+    const root = path.parse(process.cwd()).root;
+    const home = path.join(root, 'nni-test-home');
+    const python = path.join(root, 'nni-test-python');
     const env = { NNI_TEST_HOME: home, NNI_TEST_PYTHON: python };
 
     it('requires an explicitly matching absolute isolated home', () => {
