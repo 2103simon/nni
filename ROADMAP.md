@@ -149,6 +149,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: PR #19 merged at `f13c53bef3f733bf9c5fe2c7790d81a9ed5af0c0`; [final CI 47124390092](https://github.com/2103simon/nni/actions/runs/47124390092) passed both Python 3.11 and 3.14 jobs. F04-17c.1 RESOLVED in tested direct-archive scope; nested tar 7.5.24 remains. Maintainer approved temporary sequencing: F04-17c.2 BLOCKED, F04-17c.3 OPEN, F04-17d investigation next. Not a security waiver or risk acceptance; revisit both archive sub-stages and associated risks before closure. Detailed decision and outstanding evidence in [B03.6](modernization/build/B03.md#b036--security-remediation-subtracker-f04-17). No production source/dependency change; release gate remains open.
 
+- 2026-12-03: F04-17d removal-only candidate: baseline isolated REST tests 6/6, exact candidate production script-free install 311 packages, no unexpected declared lifecycle scripts; complete audit 27 to 21 flagged names, two critical remain, distinct URLs 85 to 81, all retained records unchanged. Unused legacy schemas and dependency chain targeted, active Boom-shaped error handling preserved. New REST validation gap follow-up and all candidate runtime/CI gates remain open. See B03.6 for full evidence. c.2 BLOCKED, c.3 OPEN.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
