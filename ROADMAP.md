@@ -173,6 +173,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 R.4 full real HPO acceptance passed at tested HEAD 3e8a67dd: fresh emitted manager, strict endpoint-specific metric decoder, actual concurrent LocalV3 CPU GridSearch 6/6 SUCCEEDED, DONE/errors=[], all trial/parameter IDs, final metrics and exports verified, best 0, REST DELETE/manager exit 0, no DEP0190/listeners/orphans, clean tree. All planned functional candidate gates passed in tested scope; final production audit comparison, CI and maintainer review pending. See B03.6.
 
+- 2026-12-05: PR #21 fresh paired production audits on exact committed baseline/candidate locks reported 28 -> 22 flagged names (2 critical unchanged, high 13 -> 8, moderate 13 -> 12), 87 -> 83 URLs and 31 -> 25 summed flagged paths; six target names removed, no new names/URLs/paths or changed retained records. Earlier 27 -> 21 is a historical snapshot, not current; both reports increased by one moderate, consistent with advisory drift. Maintainer comparison passed; independent raw-report verification, final CI and maintainer review pending. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
