@@ -195,6 +195,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.3 D.4 disposable worker protocol passed initialization, FIFO/response identity, NULL normalization, recoverable error, drain/close, writable resume, missing-file rejection and injected exit with pending promises rejected; clean namespace and unchanged fixtures. D.5 review: node:sqlite unavailable on part of declared >=22 range, legacy setup_ts.py still selects Node 18.15.0; B02 isolated Node 24 and B06 staging not integrated. Next synthetic TypeScript worker relocation probe and explicit maintainer runtime/architecture decision. No migration or policy approval; c.2 BLOCKED/c.3 OPEN. See B03.6.
 
+- 2026-12-05: F04-17c.3 D.5 strict synthetic worker compilation stopped on two TS4111 diagnostics (process.versions.sqlite index-signature access). Correct both diagnostic-only accesses to bracket notation, preserve strict settings and rerun fresh compilation/relocation/isolated execution. No staged runtime evidence yet; c.2 BLOCKED/c.3 OPEN, no migration approval. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
