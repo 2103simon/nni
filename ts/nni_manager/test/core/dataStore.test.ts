@@ -23,9 +23,12 @@ describe('Unit test for dataStore', () => {
         await ds.init();
     });
 
-    after(() => {
-        ds.close();
-        cleanupUnitTest();
+    after(async () => {
+        try {
+            await ds?.close();
+        } finally {
+            cleanupUnitTest();
+        }
     });
 
     it('test emtpy experiment profile', async () => {
@@ -138,5 +141,28 @@ describe('Unit test for dataStore', () => {
 
         const statistics: TrialJobStatistics[] = await ds.getTrialJobStatistics();
         expect(statistics.length).to.equals(2, 'There should be 2 statistics');
+    });
+
+    it('preserves exact legacy metric parameter IDs from numeric dispatcher payloads', async () => {
+        const trialJobId = 'numeric-parameter-ids';
+        const cases: [number | string, string][] = [
+            [0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'],
+            [-2147483648, '-2147483648'], [2147483647, '2147483647'],
+            [2147483648, '2147483648.0'], [-2147483649, '-2147483649.0'],
+            [1.5, '1.5'], ['001', '001'], ['0.0', '0.0']
+        ];
+        for (const [sequence, [parameterId]] of cases.entries()) {
+            await ds.storeMetricData(trialJobId, JSON.stringify({
+                trial_job_id: trialJobId, parameter_id: parameterId, type: 'FINAL',
+                sequence, value: JSON.stringify(sequence)
+            }));
+        }
+        const records = (await ds.getMetricData(trialJobId, 'FINAL')).sort((a, b) => a.sequence - b.sequence);
+        expect(records.map(record => ({
+            trialJobId: record.trialJobId, parameterId: record.parameterId, sequence: record.sequence,
+            type: record.type, data: record.data
+        }))).to.deep.equal(cases.map(([, parameterId], sequence) => ({
+            trialJobId, parameterId, sequence, type: 'FINAL', data: JSON.stringify(JSON.stringify(sequence))
+        })));
     });
 });

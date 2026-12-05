@@ -24,7 +24,6 @@
     "lockfile": "^1.0.4",
     "python-shell": "^3.0.0",
     "rx": "^4.1.0",
-    "sqlite3": "6.0.1",
     "ssh2": "^1.11.0",
     "stream-buffers": "^3.0.2",
     "tail-stream": "^0.3.4",
@@ -49,7 +48,6 @@
     "@types/node": "24.19.4",
     "@types/request": ">=2.48.5",
     "@types/rx": ">=4.1.2",
-    "@types/sqlite3": ">=3.1.8",
     "@types/ssh2": ">=0.5.52",
     "@types/stream-buffers": ">=3.0.3",
     "@types/tmp": ">=0.2.0",
@@ -76,7 +74,7 @@
     "require-glob": ">=4.0.1"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24.23.0"
   },
   "nyc": {
     "include": [

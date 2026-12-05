@@ -4,8 +4,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import sqlite3 from 'sqlite3';
-import { Deferred } from 'ts-deferred';
+import { SqliteWorker } from './sqliteWorker';
 
 import {
     Database,
@@ -86,43 +85,28 @@ function loadMetricData(row: any): MetricDataRecord {
 }
 
 class SqlDB implements Database {
-    private db!: sqlite3.Database;
+    private db!: SqliteWorker;
     private log: Logger = getLogger('SqlDB');
-    private initTask!: Deferred<void>;
+    private initTask?: Promise<void>;
 
     public init(createNew: boolean, dbDir: string): Promise<void> {
-        if (this.initTask !== undefined) {
-            return this.initTask.promise;
+        if (this.initTask === undefined) {
+            this.initTask = this.open(createNew, dbDir);
         }
-        this.initTask = new Deferred<void>();
-        this.log.debug(`Database directory: ${dbDir}`);
-        assert(fs.existsSync(dbDir));
-
-        const mode: number = createNew ? (sqlite3.OPEN_CREATE | sqlite3.OPEN_READWRITE) : sqlite3.OPEN_READWRITE;
-        const dbFileName: string = path.join(dbDir, 'nni.sqlite');
-
-        this.db = new sqlite3.Database(dbFileName, mode, (err: Error | null): void => {
-            if (err) {
-                this.resolve(this.initTask, err);
-            } else {
-                if (createNew) {
-                    this.db.exec(createTables, (_error: Error | null) => {
-                        this.resolve(this.initTask, err);
-                    });
-                } else {
-                    this.initTask.resolve();
-                }
-            }
-        });
-
-        return this.initTask.promise;
+        return this.initTask;
     }
 
-    public close(): Promise<void> {
-        const deferred: Deferred<void> = new Deferred<void>();
-        this.db.close((err: Error | null) => { this.resolve(deferred, err); });
+    private async open(createNew: boolean, dbDir: string): Promise<void> {
+        this.log.debug(`Database directory: ${dbDir}`);
+        assert(fs.existsSync(dbDir));
+        this.db = new SqliteWorker(path.join(dbDir, 'nni.sqlite'), createNew ? createTables : undefined);
+        await this.db.ready;
+    }
 
-        return deferred.promise;
+    public async close(): Promise<void> {
+        if (this.db !== undefined) {
+            await this.db.close();
+        }
     }
 
     public storeExperimentProfile(exp: ExperimentProfile): Promise<void> {
@@ -138,10 +122,7 @@ class SqlDB implements Database {
             exp.revision
         ];
         this.log.trace(`storeExperimentProfile: SQL: ${sql}, args:`, args);
-        const deferred: Deferred<void> = new Deferred<void>();
-        this.db.run(sql, args, (err: Error | null) => { this.resolve(deferred, err); });
-
-        return deferred.promise;
+        return this.db.run(sql, args);
     }
 
     public queryExperimentProfile(experimentId: string, revision?: number): Promise<ExperimentProfile[]> {
@@ -155,12 +136,7 @@ class SqlDB implements Database {
             args = [experimentId, revision];
         }
         this.log.trace(`queryExperimentProfile: SQL: ${sql}, args:`, args);
-        const deferred: Deferred<ExperimentProfile[]> = new Deferred<ExperimentProfile[]>();
-        this.db.all(sql, args, (err: Error | null, rows: any[]) => {
-            this.resolve(deferred, err, rows, loadExperimentProfile);
-        });
-
-        return deferred.promise;
+        return this.query(sql, args, loadExperimentProfile);
     }
 
     public async queryLatestExperimentProfile(experimentId: string): Promise<ExperimentProfile> {
@@ -179,10 +155,7 @@ class SqlDB implements Database {
         const args: any[] = [timestamp, trialJobId, event, hyperParameter, logPath, sequenceId, message, envId];
 
         this.log.trace(`storeTrialJobEvent: SQL: ${sql}, args:`, args);
-        const deferred: Deferred<void> = new Deferred<void>();
-        this.db.run(sql, args, (err: Error | null) => { this.resolve(deferred, err); });
-
-        return deferred.promise;
+        return this.db.run(sql, args);
     }
 
     public queryTrialJobEvent(trialJobId?: string, event?: TrialJobEvent): Promise<TrialJobEventRecord[]> {
@@ -202,12 +175,7 @@ class SqlDB implements Database {
         }
 
         this.log.trace(`queryTrialJobEvent: SQL: ${sql}, args:`, args);
-        const deferred: Deferred<TrialJobEventRecord[]> = new Deferred<TrialJobEventRecord[]>();
-        this.db.all(sql, args, (err: Error | null, rows: any[]) => {
-            this.resolve(deferred, err, rows, loadTrialJobEvent);
-        });
-
-        return deferred.promise;
+        return this.query(sql, args, loadTrialJobEvent);
     }
 
     public storeMetricData(_trialJobId: string, data: string): Promise<void> {
@@ -216,10 +184,7 @@ class SqlDB implements Database {
         const args: any[] = [Date.now(), json.trialJobId, json.parameterId, json.type, json.sequence, JSON.stringify(json.data)];
 
         this.log.trace(`storeMetricData: SQL: ${sql}, args:`, args);
-        const deferred: Deferred<void> = new Deferred<void>();
-        this.db.run(sql, args, (err: Error | null) => { this.resolve(deferred, err); });
-
-        return deferred.promise;
+        return this.db.run(sql, args);
     }
 
     public queryMetricData(trialJobId?: string, metricType?: MetricType): Promise<MetricDataRecord[]> {
@@ -239,37 +204,13 @@ class SqlDB implements Database {
         }
 
         this.log.trace(`queryMetricData: SQL: ${sql}, args:`, args);
-        const deferred: Deferred<MetricDataRecord[]> = new Deferred<MetricDataRecord[]>();
-        this.db.all(sql, args, (err: Error | null, rows: any[]) => {
-            this.resolve(deferred, err, rows, loadMetricData);
-        });
-
-        return deferred.promise;
+        return this.query(sql, args, loadMetricData);
     }
 
-    private resolve<T>(
-        deferred: Deferred<T[]> | Deferred<void>,
-        error: Error | null,
-        rows?: any[],
-        rowLoader?: (row: any) => T
-    ): void {
-        if (error !== null) {
-            deferred.reject(error);
-
-            return;
-        }
-
-        if (rowLoader === undefined) {
-            (<Deferred<void>>deferred).resolve();
-
-        } else {
-            const data: T[] = [];
-            for (const row of (<any[]>rows)) {
-                data.push(rowLoader(row));
-            }
-            this.log.trace(`sql query result:`, data);
-            (<Deferred<T[]>>deferred).resolve(data);
-        }
+    private async query<T>(sql: string, args: any[] | undefined, rowLoader: (row: any) => T): Promise<T[]> {
+        const data = (await this.db.all(sql, args)).map(rowLoader);
+        this.log.trace(`sql query result:`, data);
+        return data;
     }
 }
 
