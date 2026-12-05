@@ -163,6 +163,8 @@ F04-14 REPRODUCED warning: DEP0190 on actual local HPO and 22-test integration r
 
 2026-12-05: F04-17c.2/c.3 Step C maintainer comparison passed: hypothetical SQLite removal 22 -> 21 names, 83 -> 63 URLs, 25 -> 23 paths, tar only removed, all 21 retained records identical; 22 retained lock entries changed only root dependency and dev classification. Pinned npm 11.21.3 actually resolves node-gyp 12.4.0/tar 7.5.22, so build exposure remains separate. Next disposable bidirectional legacy/built-in SQLite compatibility probe; no migration approval. c.2 BLOCKED/c.3 OPEN; see B03.6.
 
+2026-12-05: F04-17c.3 D.1 raw driver bidirectional compatibility passed on Node 24.23.0: legacy SQLite 3.52.0 creates exact NNI schema; built-in 3.54.1 reads, writes and legacy reopens exact snapshots, integrity and metric encoding preserved. Built-in rejects undefined and creates missing file by default; writable resume and asynchronous behavior need design. Next controlled lock-contention/main-loop responsiveness probe; no migration approval. c.2 BLOCKED/c.3 OPEN; see B03.6.
+
 ## Handoff
 
 Current handoff (2026-12-05): 2026-12-05: [PR #21](https://github.com/2103simon/nni/pull/21) merged at `33959350b0ac3aeb34c393d0fe79ce34b56f4377`; final [CI 47541576833](https://github.com/2103simon/nni/actions/runs/47541576833) passed Python 3.11 and 3.14. Merge tree identical to reviewed head, manifest/lock unchanged. F04-17d RESOLVED in tested scope; latest reviewed paired audit 28 -> 22 names, two critical remain, no new or changed retained records. Cumulative 140 distinct reviewed tests across 23 files, real six-trial HPO passed. Next reassess c.2 BLOCKED and c.3 OPEN as agreed; e/f, production-only runtime and release closure remain open. No risk waiver. See B03.6.

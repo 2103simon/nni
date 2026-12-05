@@ -185,6 +185,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.2/c.3 Step C maintainer comparison passed: hypothetical SQLite removal 22 -> 21 names, 83 -> 63 URLs, 25 -> 23 paths, tar only removed, all 21 retained records identical; 22 retained lock entries changed only root dependency and dev classification. Pinned npm 11.21.3 actually resolves node-gyp 12.4.0/tar 7.5.22, so build exposure remains separate. Next disposable bidirectional legacy/built-in SQLite compatibility probe; no migration approval. c.2 BLOCKED/c.3 OPEN; see B03.6.
 
+- 2026-12-05: F04-17c.3 D.1 raw driver bidirectional compatibility passed on Node 24.23.0: legacy SQLite 3.52.0 creates exact NNI schema; built-in 3.54.1 reads, writes and legacy reopens exact snapshots, integrity and metric encoding preserved. Built-in rejects undefined and creates missing file by default; writable resume and asynchronous behavior need design. Next controlled lock-contention/main-loop responsiveness probe; no migration approval. c.2 BLOCKED/c.3 OPEN; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
