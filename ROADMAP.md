@@ -169,6 +169,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 R.2 real LocalV3 CPU GridSearch reached DONE/errors=[] on exact fresh manager runtime, but reconstructed diagnostic stopped verifying metric type after one JSON decode; full identity/value and graceful shutdown checks pending. Saved evidence available for inspecting endpoint-specific serialization; no HPO acceptance yet. See B03.6.
 
+- 2026-12-05: PR #21 R.3 saved HPO evidence confirms 6/6 SUCCEEDED, all parameter/trial identities and six correct values/exports, optimum 0, DONE/errors=[]; two JSON decodes for raw metrics versus one for exports explain diagnostic failure. SIGTERM cleanup logged complete, full console DEP0190 scan clean. Normal REST DELETE/exit and final namespace checks still require clean rerun; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
