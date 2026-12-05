@@ -163,6 +163,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 Step Q stopped before manager integration tests: Python 3.14.4 source import on the second host failed because colorama is missing. Exact candidate/runtime identity and loopback isolation checks passed. Restore the documented isolated Python core requirements environment (Poetry harness intentionally empty, no Python lock claim), rerun preflight and Q; no candidate regression demonstrated. Prior validation retained; see B03.6.
 
+- 2026-12-05: PR #21 Q.1 isolated Poetry Python 3.14.4 inventory/pip check and requirements dry-run passed; colorama 0.4.6 already installed, zero proposed installations. Supersedes provisional missing-dependency diagnosis. Suspect executable-only symlink in Q lost virtual-environment context; compare prefixes/imports and use validated whole-venv directory alias with spaces for integration retry. No Python installation/change needed; runtime import and Q still pending. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
