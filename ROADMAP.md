@@ -199,6 +199,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.3 D.5a strict diagnostic compilation passed after exactly two bracket-notation corrections; relocated compiled worker and copied Node 24.23.0 ran without staged node_modules, SQLite 3.54.1 creation/resume/integrity/missing-file rejection/shutdown passed, clean namespace and worktrees. All planned disposable feasibility gates complete, not production implementation or wheel acceptance. Maintainer decision requested for dedicated built-in SQLite worker and explicit initial Node >=24.23.0 floor; Node 22/other platforms unverified, legacy packaging still blocked. c.2 BLOCKED/c.3 OPEN; no risk waiver. See B03.6.
 
+- 2026-12-05: Maintainer approved dedicated built-in SQLite worker and minimum Node 24.23.0. Focused F04-17c.3 source candidate retains SQL/schema/async interface, adds FIFO worker lifecycle and tests; exact manifest/lock retained until isolated npm resolution reviewed. Acceptance pending, c.2 BLOCKED and build-tool risks open; no waiver or release certification. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.

@@ -23,9 +23,12 @@ describe('Unit test for dataStore', () => {
         await ds.init();
     });
 
-    after(() => {
-        ds.close();
-        cleanupUnitTest();
+    after(async () => {
+        try {
+            await ds?.close();
+        } finally {
+            cleanupUnitTest();
+        }
     });
 
     it('test emtpy experiment profile', async () => {

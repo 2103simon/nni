@@ -110,8 +110,12 @@ describe('core/sqlDatabase', () => {
         }
     });
 
-    after(() => {
-        cleanupUnitTest();
+    after(async () => {
+        try {
+            await db?.close();
+        } finally {
+            cleanupUnitTest();
+        }
     });
 
     it('queryExperimentProfile without revision', async () => {
