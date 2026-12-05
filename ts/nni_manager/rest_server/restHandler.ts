@@ -18,9 +18,6 @@ import { MetricType } from '../common/datastore';
 import { ProfileUpdateType } from '../common/manager';
 import { TrialJobStatus } from '../common/trainingService';
 
-// TODO: fix expressJoi
-//const expressJoi = require('express-joi-validator');
-
 class NNIRestHandler {
     private nniManager: Manager;
     private tensorboardManager: TensorboardManager;
@@ -72,7 +69,7 @@ class NNIRestHandler {
         this.listTensorboardTask(router);
         this.stop(router);
 
-        // Express-joi-validator configuration
+        // Preserve legacy Boom-shaped error responses without requiring Boom.
         router.use((err: any, _req: Request, res: Response, _next: any): any => {
             if (err.isBoom) {
                 this.log.error(err.output.payload);
@@ -199,7 +196,7 @@ class NNIRestHandler {
 
     private setClusterMetaData(router: Router): void {
         router.put(
-            '/experiment/cluster-metadata', //TODO: Fix validation expressJoi(ValidationSchemas.SETCLUSTERMETADATA),
+            '/experiment/cluster-metadata',
             async (req: Request, res: Response) => {
                 const metadata: any = req.body;
                 const keys: string[] = Object.keys(metadata);
