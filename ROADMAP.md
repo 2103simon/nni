@@ -157,6 +157,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 Step M.1 isolated canonical native loading passed (CPU, SSH crypto, public SSH2 with both native addons, SQLite 3.52.0). Both SSH build output paths are hard links to the same inode with identical digest, supporting the diagnosis of the earlier duplicate-path registration failure. No dependency or source fix required for the canonical loading gate. SQLite persistence and remaining runtime/CI gates pending; see B03.6.
 
+- 2026-12-05: PR #21 Steps M.2/N passed on second Linux x86_64 WSL2 host at tested HEAD 23f16017: SQLite 3.52.0 create/write/close/reopen/read (42.5) and isolated REST handler regressions 9/9 (91 ms), including all three new tests; no remaining listeners or orphan processes, clean tracked tree. Cumulative 140 reviewed distinct passing cases across 23 files. Fresh dist, focused regressions, integration, real HPO, final audit/CI and maintainer review pending. See B03.6; c.2 BLOCKED, c.3 OPEN; no input validation hardening claim.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
