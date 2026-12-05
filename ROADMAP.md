@@ -187,6 +187,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.3 D.1 raw driver bidirectional compatibility passed on Node 24.23.0: legacy SQLite 3.52.0 creates exact NNI schema; built-in 3.54.1 reads, writes and legacy reopens exact snapshots, integrity and metric encoding preserved. Built-in rejects undefined and creates missing file by default; writable resume and asynchronous behavior need design. Next controlled lock-contention/main-loop responsiveness probe; no migration approval. c.2 BLOCKED/c.3 OPEN; see B03.6.
 
+- 2026-12-05: F04-17c.3 D.2 partial pass: all three contention modes persisted exact data; direct DatabaseSync 653 ms/0 timer ticks vs worker 668 ms/63 ticks. Legacy 15 ms/1 tick inconsistent with equivalent contention; same-process mixed SQLite library locking may invalidate comparison (upstream documented POSIX caveat). Repeat with independent process lock holder before architecture decision. c.2 BLOCKED/c.3 OPEN; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
