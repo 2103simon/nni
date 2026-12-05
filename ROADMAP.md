@@ -165,6 +165,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 Q.1 isolated Poetry Python 3.14.4 inventory/pip check and requirements dry-run passed; colorama 0.4.6 already installed, zero proposed installations. Supersedes provisional missing-dependency diagnosis. Suspect executable-only symlink in Q lost virtual-environment context; compare prefixes/imports and use validated whole-venv directory alias with spaces for integration retry. No Python installation/change needed; runtime import and Q still pending. See B03.6.
 
+- 2026-12-05: PR #21 Q.2 confirmed executable-only symlink loses Poetry venv context; whole-venv directory alias with spaces preserves Python 3.14.4 and source import, no package changes. Isolated manager integration 22/22 (30s), 14 creation/8 resume with real dispatcher and mocked training, no listeners/orphans or captured DEP0190 warnings. 90 candidate passing executions; cumulative 140 distinct reviewed cases unchanged. Real six-trial HPO, final audit/CI and review pending; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
