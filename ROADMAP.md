@@ -191,6 +191,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.3 D.2a independent-process contention passed: legacy 647 ms/62 ticks, direct DatabaseSync 616 ms/0 ticks, worker 649 ms/63 ticks; all persistence/integrity, shutdown, original hash and clean-tree assertions passed. Worker isolation preferred for investigation, not production approval. Next writable existing-file open-mode probe, then worker ordering/lifecycle and Node support review. c.2 BLOCKED/c.3 OPEN; see B03.6.
 
+- 2026-12-05: F04-17c.3 D.3 writable-existing-file URI mode=rw passed four Linux/WSL2 filename cases on pinned Node 24.23.0: missing file rejected without creation, correct existing file writable, exact persistence/integrity and no stray files, original hash unchanged. Next disposable worker request ordering, error propagation, drain/close and failure handling, then Node minimum/packaging review. c.2 BLOCKED/c.3 OPEN; no migration approval. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
