@@ -167,6 +167,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 Q.2 confirmed executable-only symlink loses Poetry venv context; whole-venv directory alias with spaces preserves Python 3.14.4 and source import, no package changes. Isolated manager integration 22/22 (30s), 14 creation/8 resume with real dispatcher and mocked training, no listeners/orphans or captured DEP0190 warnings. 90 candidate passing executions; cumulative 140 distinct reviewed cases unchanged. Real six-trial HPO, final audit/CI and review pending; see B03.6.
 
+- 2026-12-05: PR #21 R.2 real LocalV3 CPU GridSearch reached DONE/errors=[] on exact fresh manager runtime, but reconstructed diagnostic stopped verifying metric type after one JSON decode; full identity/value and graceful shutdown checks pending. Saved evidence available for inspecting endpoint-specific serialization; no HPO acceptance yet. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
