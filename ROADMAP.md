@@ -181,6 +181,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.2/c.3 reassessment confirms no compatible published node-gyp/tar 7 fix; sqlite3 6.0.1 unchanged, node-gyp 13.1.0 still tar 7, latest tar 8.1.3 not adopted. Pinned Node 24.23.0 built-in SQLite 3.54.1 in-memory probe passed. Exact lock shows sqlite3 is the only production package declaring node-gyp, which root declares as devDependency. Next disposable removal-only lock/audit probe to test whether both production tar paths disappear; no architecture/implementation approval or native build risk waiver. c.2 BLOCKED, c.3 OPEN; see B03.6.
 
+- 2026-12-05: F04-17c.2/c.3 Step B disposable lock-only SQLite removal confirmed 33 removed paths, no added/changed retained artifacts; node-gyp and nested tar become dev-only, SQLite tar removed. Fresh production audit 22 -> 21 names, high 8 -> 7, tar record (20 URLs/two paths) absent in hypothetical graph. No installation/application change; current merged lock unchanged, full audit/lock review and database compatibility/native-toolchain investigation next. c.2 BLOCKED, c.3 OPEN; no migration approval or risk waiver. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
