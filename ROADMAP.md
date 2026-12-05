@@ -155,6 +155,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 local gates advanced at exact tested head 7eb2f50ce0b185155bbc24766cacfdf59406a5b5 on a second Linux x86_64 WSL2 machine: verified B02 cold/warm acquisition, whole-repository reference check, dev-inclusive script-free install (646 packages/882 installed paths), strict noEmit/lint and reviewed normal native lifecycle install (646 packages/13s) passed; verified local Node headers used for CPU/SSH builds, isolated header cache empty. Native runtime diagnostic stopped on alternate SSH obj.target binary load after public module load (ERR_DLOPEN_FAILED); SQLite persistence not reached. Diagnose separately; no runtime pass or regression attribution yet. REST/regression/HPO/final audit and CI gates remain open; see B03.6. c.2 BLOCKED, c.3 OPEN.
 
+- 2026-12-05: PR #21 Step M.1 isolated canonical native loading passed (CPU, SSH crypto, public SSH2 with both native addons, SQLite 3.52.0). Both SSH build output paths are hard links to the same inode with identical digest, supporting the diagnosis of the earlier duplicate-path registration failure. No dependency or source fix required for the canonical loading gate. SQLite persistence and remaining runtime/CI gates pending; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
