@@ -151,6 +151,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-03: F04-17d removal-only candidate: baseline isolated REST tests 6/6, exact candidate production script-free install 311 packages, no unexpected declared lifecycle scripts; complete audit 27 to 21 flagged names, two critical remain, distinct URLs 85 to 81, all retained records unchanged. Unused legacy schemas and dependency chain targeted, active Boom-shaped error handling preserved. New REST validation gap follow-up and all candidate runtime/CI gates remain open. See B03.6 for full evidence. c.2 BLOCKED, c.3 OPEN.
 
+- 2026-12-05: Recovered [PR #20](https://github.com/2103simon/nni/pull/20) blocker evidence (registry and static investigation dated 2026-12-03) into the authoritative B03.6 tracker. The published compatible node-gyp/tar upgrade route was blocked: node-gyp 12.4.0 and 13.1.0 require tar 7, latest checked tar 7.5.24 remains affected and SQLite 6.0.1 declares node-gyp 12.x. Maintainer approved superseding the documentation-only PR #20, not closing the remediation or accepting risk. F04-17c.2 BLOCKED, c.3 OPEN, independent F04-17d [PR #21](https://github.com/2103simon/nni/pull/21) next. Revisit at the native milestone/after d and before final security sign-off. See [B03.6](modernization/build/B03.md#b036--security-remediation-subtracker-f04-17).
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
