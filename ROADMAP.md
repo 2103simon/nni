@@ -175,6 +175,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 fresh paired production audits on exact committed baseline/candidate locks reported 28 -> 22 flagged names (2 critical unchanged, high 13 -> 8, moderate 13 -> 12), 87 -> 83 URLs and 31 -> 25 summed flagged paths; six target names removed, no new names/URLs/paths or changed retained records. Earlier 27 -> 21 is a historical snapshot, not current; both reports increased by one moderate, consistent with advisory drift. Maintainer comparison passed; independent raw-report verification, final CI and maintainer review pending. See B03.6.
 
+- 2026-12-05: PR #21 S.2 independent comparison of both uploaded raw JSON audits confirms 28 -> 22 flagged names, 87 -> 83 advisory URLs, 31 -> 25 paths, 22 retained records identical, no new names/URLs/paths; production metadata count 317 -> 309. Final audit acceptance passed in tested scope. Retained glob moderate finding added to F04-17e review (major upgrade proposed by npm, not approved); nested tar remains c.2 BLOCKED/c.3 OPEN and critical request/form-data remain f. Historical advisory drift attribution unverified. Final CI and maintainer approval pending; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
