@@ -94,13 +94,20 @@ describe('core/sqliteWorker', () => {
         const client = open('create table metrics (sequence integer)');
         await client.ready;
         await client.run('insert into metrics values (?)', [1]);
-        // Terminate before submitting work in the same main-thread turn.
-        const terminated = client['worker'].terminate();
+        // Simulate requests accepted by the client but lost before delivery.
+        // This makes pending-request rejection deterministic, not a race with SQL execution.
+        const worker = client['worker'];
+        const postMessage = worker.postMessage;
+        let dropped = 0;
+        worker.postMessage = (): void => { dropped++; };
         const results = Promise.allSettled([
             client.all('select * from metrics'),
             client.run('insert into metrics values (?)', [2])
         ]);
-        await terminated;
+        worker.postMessage = postMessage;
+        assert.equal(dropped, 2);
+        assert.equal(client['pending'].size, 2);
+        await worker.terminate();
         for (const result of await results) {
             assert.equal(result.status, 'rejected');
         }

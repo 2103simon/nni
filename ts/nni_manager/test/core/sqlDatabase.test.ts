@@ -4,6 +4,7 @@
 'use strict';
 
 import * as assert from 'assert';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Database, MetricDataRecord, TrialJobEvent, TrialJobEventRecord } from '../../common/datastore';
@@ -164,6 +165,56 @@ describe('core/sqlDatabase', () => {
     it('queryMetricDataById', async () => {
         const records: MetricDataRecord[] = await (<SqlDB>db).queryMetricData('B');
         assertRecordsEqual(records, metrics, [1]);
+    });
+
+    it('resumes persisted profiles, events and exact metric data', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nni-sqldb-'));
+        const created = new SqlDB();
+        const resumed = new SqlDB();
+        try {
+            await created.init(true, directory);
+            await created.storeExperimentProfile(profiles[0]);
+            await created.storeTrialJobEvent('WAITING', 'resume-trial', 1000);
+            await created.storeMetricData('resume-trial', JSON.stringify({
+                trialJobId: 'resume-trial', parameterId: '0',
+                type: 'FINAL', sequence: 0, data: JSON.stringify(42.5)
+            }));
+            const before = await created.queryMetricData('resume-trial', 'FINAL');
+            await created.close();
+
+            await resumed.init(false, directory);
+            assert.deepStrictEqual(await resumed.queryLatestExperimentProfile('#1'), profiles[0]);
+            const [event] = await resumed.queryTrialJobEvent('resume-trial');
+            assert.strictEqual(event.data, undefined);
+            assert.strictEqual(event.logPath, undefined);
+            assert.strictEqual(event.envId, undefined);
+            assert.deepStrictEqual(await resumed.queryMetricData('resume-trial', 'FINAL'), before);
+            assert.strictEqual(before[0].data, JSON.stringify(JSON.stringify(42.5)));
+            await resumed.storeTrialJobEvent('SUCCEEDED', 'resume-trial', 2000);
+            assert.strictEqual((await resumed.queryTrialJobEvent('resume-trial')).length, 2);
+        } finally {
+            try {
+                await resumed.close();
+            } finally {
+                try {
+                    await created.close();
+                } finally {
+                    fs.rmSync(directory, { recursive: true, force: true });
+                }
+            }
+        }
+    });
+
+    it('rejects missing database on resume without creating it', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nni-sqldb-missing-'));
+        const missing = new SqlDB();
+        try {
+            await assert.rejects(missing.init(false, directory), { code: 'ERR_SQLITE_ERROR' });
+            assert.deepStrictEqual(fs.readdirSync(directory), []);
+            await assert.rejects(missing.close(), { code: 'ERR_SQLITE_ERROR' });
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
     });
 
     it('empty result', async () => {

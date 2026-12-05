@@ -31,6 +31,7 @@ type Response =
     | { id: number; ok: false; error: WorkerError };
 
 interface Pending {
+    op?: Operation;
     resolve: (rows: Row[]) => void;
     reject: (error: Error) => void;
 }
@@ -150,6 +151,9 @@ export class SqliteWorker {
             if (response.id === 0 && this.state === 'starting') {
                 this.state = 'open';
             }
+            if (pending.op === 'close') {
+                this.closeAcknowledged = true;
+            }
             pending.resolve(response.rows);
         });
         this.worker.on('error', (error: Error): void => { this.fail(error); });
@@ -199,7 +203,6 @@ export class SqliteWorker {
                 throw this.failure;
             }
             await this.send('close');
-            this.closeAcknowledged = true;
         } catch (error) {
             this.fail(error instanceof Error ? error : new Error(String(error)));
             // A failed send/close must not leave a live connection or pending callers.
@@ -224,7 +227,7 @@ export class SqliteWorker {
     private send(op: Operation, sql?: string, args?: Binding[]): Promise<Row[]> {
         const id = this.nextId++;
         return new Promise<Row[]>((resolve, reject): void => {
-            this.pending.set(id, { resolve, reject });
+            this.pending.set(id, { op, resolve, reject });
             try {
                 this.worker.postMessage({ id, op, sql, args } satisfies Request);
             } catch (error) {
