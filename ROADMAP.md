@@ -183,6 +183,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: F04-17c.2/c.3 Step B disposable lock-only SQLite removal confirmed 33 removed paths, no added/changed retained artifacts; node-gyp and nested tar become dev-only, SQLite tar removed. Fresh production audit 22 -> 21 names, high 8 -> 7, tar record (20 URLs/two paths) absent in hypothetical graph. No installation/application change; current merged lock unchanged, full audit/lock review and database compatibility/native-toolchain investigation next. c.2 BLOCKED, c.3 OPEN; no migration approval or risk waiver. See B03.6.
 
+- 2026-12-05: F04-17c.2/c.3 Step C maintainer comparison passed: hypothetical SQLite removal 22 -> 21 names, 83 -> 63 URLs, 25 -> 23 paths, tar only removed, all 21 retained records identical; 22 retained lock entries changed only root dependency and dev classification. Pinned npm 11.21.3 actually resolves node-gyp 12.4.0/tar 7.5.22, so build exposure remains separate. Next disposable bidirectional legacy/built-in SQLite compatibility probe; no migration approval. c.2 BLOCKED/c.3 OPEN; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
