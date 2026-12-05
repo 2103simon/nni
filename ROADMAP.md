@@ -179,6 +179,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: [PR #21](https://github.com/2103simon/nni/pull/21) merged at `33959350b0ac3aeb34c393d0fe79ce34b56f4377`; final [CI 47541576833](https://github.com/2103simon/nni/actions/runs/47541576833) passed Python 3.11 and 3.14. Merge tree identical to reviewed head, manifest/lock unchanged. F04-17d RESOLVED in tested scope; latest reviewed paired audit 28 -> 22 names, two critical remain, no new or changed retained records. Cumulative 140 distinct reviewed tests across 23 files, real six-trial HPO passed. Next reassess c.2 BLOCKED and c.3 OPEN as agreed; e/f, production-only runtime and release closure remain open. No risk waiver. See B03.6.
 
+- 2026-12-05: F04-17c.2/c.3 reassessment confirms no compatible published node-gyp/tar 7 fix; sqlite3 6.0.1 unchanged, node-gyp 13.1.0 still tar 7, latest tar 8.1.3 not adopted. Pinned Node 24.23.0 built-in SQLite 3.54.1 in-memory probe passed. Exact lock shows sqlite3 is the only production package declaring node-gyp, which root declares as devDependency. Next disposable removal-only lock/audit probe to test whether both production tar paths disappear; no architecture/implementation approval or native build risk waiver. c.2 BLOCKED, c.3 OPEN; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
