@@ -161,6 +161,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 Steps O/P passed at tested HEAD a3122244: fresh emitted manager dist, removed schema absent, launcher 5/5 and eleven isolated focused regression suites 54/54 with clean listener/process checks. 68 focused passing executions including prior REST 9/9; cumulative 140 distinct reviewed cases across 23 files unchanged. Integration 22 cases, real six-trial local HPO, final audit/CI and maintainer review remain pending. See B03.6; c.2 BLOCKED, c.3 OPEN.
 
+- 2026-12-05: PR #21 Step Q stopped before manager integration tests: Python 3.14.4 source import on the second host failed because colorama is missing. Exact candidate/runtime identity and loopback isolation checks passed. Restore the documented isolated Python core requirements environment (Poetry harness intentionally empty, no Python lock claim), rerun preflight and Q; no candidate regression demonstrated. Prior validation retained; see B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
