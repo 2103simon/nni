@@ -49,6 +49,47 @@ describe('core/sqliteWorker', () => {
         await client.close();
     });
 
+    it('preserves legacy int32, real, text and NULL binding semantics', async () => {
+        const cases: [number | string | null | undefined, string, string | null][] = [
+            [null, 'null', null],
+            [undefined, 'null', null],
+            [0, 'integer', '0'],
+            [1, 'integer', '1'],
+            [2, 'integer', '2'],
+            [3, 'integer', '3'],
+            [4, 'integer', '4'],
+            [5, 'integer', '5'],
+            [-1, 'integer', '-1'],
+            [42, 'integer', '42'],
+            [1.5, 'real', '1.5'],
+            [2147483647, 'integer', '2147483647'],
+            [2147483648, 'real', '2147483648.0'],
+            [-2147483648, 'integer', '-2147483648'],
+            [-2147483649, 'real', '-2147483649.0'],
+            [Number.MAX_SAFE_INTEGER, 'real', '9007199254740991.0'],
+            [Number.MIN_SAFE_INTEGER, 'real', '-9007199254740991.0'],
+            ['0', 'text', '0'],
+            ['0.0', 'text', '0.0'],
+            ['1', 'text', '1'],
+            ['001', 'text', '001'],
+            ['1.5', 'text', '1.5'],
+            ['custom-parameter', 'text', 'custom-parameter']
+        ];
+        const client = open('create table probe (value text)');
+        await client.ready;
+        for (const [input, bindingType] of cases) {
+            assert.deepStrictEqual(await client.all('select typeof(?) as bindingType', [input]), [{ bindingType }]);
+            await client.run('insert into probe values (?)', [input]);
+        }
+        const expected = cases.map(([, , value]) => ({ value }));
+        assert.deepStrictEqual(await client.all('select value from probe order by rowid'), expected);
+        await client.close();
+        const resumed = open();
+        await resumed.ready;
+        assert.deepStrictEqual(await resumed.all('select value from probe order by rowid'), expected);
+        await resumed.close();
+    });
+
     it('rejects a SQL failure without losing subsequent requests', async () => {
         const client = open('create table metrics (sequence integer)');
         await client.ready;

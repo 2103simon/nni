@@ -51,6 +51,19 @@ function deserializeError(error: WorkerError): Error {
     return Object.assign(new Error(error.message), error);
 }
 
+function normalizeBinding(value: Binding): SQLInputValue {
+    if (value === undefined) {
+        return null;
+    }
+    // node-sqlite3 binds signed int32 numbers as INTEGER, other numbers as REAL.
+    // node:sqlite binds JS numbers as REAL; BigInt preserves INTEGER binding and
+    // therefore the legacy TEXT-affinity representation (e.g. parameter ID "0").
+    if (typeof value === 'number' && Number.isInteger(value) && value >= -2147483648 && value <= 2147483647) {
+        return BigInt(value);
+    }
+    return value;
+}
+
 function serve(file: string, schema: string | undefined): void {
     const port = parentPort;
     assert(port);
@@ -87,7 +100,7 @@ function serve(file: string, schema: string | undefined): void {
             }
 
             assert(request.sql !== undefined);
-            const args = (request.args ?? []).map(value => value === undefined ? null : value);
+            const args = (request.args ?? []).map(normalizeBinding);
             const statement = db.prepare(request.sql);
             let rows: Row[] = [];
             if (request.op === 'run') {
