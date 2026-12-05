@@ -159,6 +159,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 Steps M.2/N passed on second Linux x86_64 WSL2 host at tested HEAD 23f16017: SQLite 3.52.0 create/write/close/reopen/read (42.5) and isolated REST handler regressions 9/9 (91 ms), including all three new tests; no remaining listeners or orphan processes, clean tracked tree. Cumulative 140 reviewed distinct passing cases across 23 files. Fresh dist, focused regressions, integration, real HPO, final audit/CI and maintainer review pending. See B03.6; c.2 BLOCKED, c.3 OPEN; no input validation hardening claim.
 
+- 2026-12-05: PR #21 Steps O/P passed at tested HEAD a3122244: fresh emitted manager dist, removed schema absent, launcher 5/5 and eleven isolated focused regression suites 54/54 with clean listener/process checks. 68 focused passing executions including prior REST 9/9; cumulative 140 distinct reviewed cases across 23 files unchanged. Integration 22 cases, real six-trial local HPO, final audit/CI and maintainer review remain pending. See B03.6; c.2 BLOCKED, c.3 OPEN.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
