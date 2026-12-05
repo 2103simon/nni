@@ -179,6 +179,8 @@ F04-14 REPRODUCED warning: DEP0190 on actual local HPO and 22-test integration r
 
 2026-12-05: Maintainer approved dedicated built-in SQLite worker and minimum Node 24.23.0. Focused F04-17c.3 source candidate retains SQL/schema/async interface, adds FIFO worker lifecycle and tests; exact manifest/lock retained until isolated npm resolution reviewed. Acceptance pending, c.2 BLOCKED and build-tool risks open; no waiver or release certification. See B03.6.
 
+2026-12-05 PR #22 E/E.1: exact uploaded manifest/lock pair independently verified and committed; approved Node >=24.23.0, sqlite3 and obsolete types removed. Both lock v2 representations remove 34 paths without additions or retained artifact changes; fresh paired audit 22 -> 21 names, 83 -> 63 URLs, 25 -> 23 paths, all 21 retained records identical. Next script-free install/strict compile/lint, then native and runtime gates. c.2 BLOCKED/c.3 IN PROGRESS, draft only; build-tool and critical residual findings open. See B03.6.
+
 ## Handoff
 
 Current handoff (2026-12-05): 2026-12-05: [PR #21](https://github.com/2103simon/nni/pull/21) merged at `33959350b0ac3aeb34c393d0fe79ce34b56f4377`; final [CI 47541576833](https://github.com/2103simon/nni/actions/runs/47541576833) passed Python 3.11 and 3.14. Merge tree identical to reviewed head, manifest/lock unchanged. F04-17d RESOLVED in tested scope; latest reviewed paired audit 28 -> 22 names, two critical remain, no new or changed retained records. Cumulative 140 distinct reviewed tests across 23 files, real six-trial HPO passed. Next reassess c.2 BLOCKED and c.3 OPEN as agreed; e/f, production-only runtime and release closure remain open. No risk waiver. See B03.6.

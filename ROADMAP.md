@@ -201,6 +201,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: Maintainer approved dedicated built-in SQLite worker and minimum Node 24.23.0. Focused F04-17c.3 source candidate retains SQL/schema/async interface, adds FIFO worker lifecycle and tests; exact manifest/lock retained until isolated npm resolution reviewed. Acceptance pending, c.2 BLOCKED and build-tool risks open; no waiver or release certification. See B03.6.
 
+- 2026-12-05 PR #22 E/E.1: exact uploaded manifest/lock pair independently verified and committed; approved Node >=24.23.0, sqlite3 and obsolete types removed. Both lock v2 representations remove 34 paths without additions or retained artifact changes; fresh paired audit 22 -> 21 names, 83 -> 63 URLs, 25 -> 23 paths, all 21 retained records identical. Next script-free install/strict compile/lint, then native and runtime gates. c.2 BLOCKED/c.3 IN PROGRESS, draft only; build-tool and critical residual findings open. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
