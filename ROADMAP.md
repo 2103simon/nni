@@ -171,6 +171,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - 2026-12-05: PR #21 R.3 saved HPO evidence confirms 6/6 SUCCEEDED, all parameter/trial identities and six correct values/exports, optimum 0, DONE/errors=[]; two JSON decodes for raw metrics versus one for exports explain diagnostic failure. SIGTERM cleanup logged complete, full console DEP0190 scan clean. Normal REST DELETE/exit and final namespace checks still require clean rerun; see B03.6.
 
+- 2026-12-05: PR #21 R.4 full real HPO acceptance passed at tested HEAD 3e8a67dd: fresh emitted manager, strict endpoint-specific metric decoder, actual concurrent LocalV3 CPU GridSearch 6/6 SUCCEEDED, DONE/errors=[], all trial/parameter IDs, final metrics and exports verified, best 0, REST DELETE/manager exit 0, no DEP0190/listeners/orphans, clean tree. All planned functional candidate gates passed in tested scope; final production audit comparison, CI and maintainer review pending. See B03.6.
+
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
