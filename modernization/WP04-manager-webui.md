@@ -167,6 +167,8 @@ F04-14 REPRODUCED warning: DEP0190 on actual local HPO and 22-test integration r
 
 2026-12-05: F04-17c.3 D.2 partial pass: all three contention modes persisted exact data; direct DatabaseSync 653 ms/0 timer ticks vs worker 668 ms/63 ticks. Legacy 15 ms/1 tick inconsistent with equivalent contention; same-process mixed SQLite library locking may invalidate comparison (upstream documented POSIX caveat). Repeat with independent process lock holder before architecture decision. c.2 BLOCKED/c.3 OPEN; see B03.6.
 
+2026-12-05: F04-17c.3 D.2a independent-process contention passed: legacy 647 ms/62 ticks, direct DatabaseSync 616 ms/0 ticks, worker 649 ms/63 ticks; all persistence/integrity, shutdown, original hash and clean-tree assertions passed. Worker isolation preferred for investigation, not production approval. Next writable existing-file open-mode probe, then worker ordering/lifecycle and Node support review. c.2 BLOCKED/c.3 OPEN; see B03.6.
+
 ## Handoff
 
 Current handoff (2026-12-05): 2026-12-05: [PR #21](https://github.com/2103simon/nni/pull/21) merged at `33959350b0ac3aeb34c393d0fe79ce34b56f4377`; final [CI 47541576833](https://github.com/2103simon/nni/actions/runs/47541576833) passed Python 3.11 and 3.14. Merge tree identical to reviewed head, manifest/lock unchanged. F04-17d RESOLVED in tested scope; latest reviewed paired audit 28 -> 22 names, two critical remain, no new or changed retained records. Cumulative 140 distinct reviewed tests across 23 files, real six-trial HPO passed. Next reassess c.2 BLOCKED and c.3 OPEN as agreed; e/f, production-only runtime and release closure remain open. No risk waiver. See B03.6.
