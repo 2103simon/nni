@@ -224,3 +224,5 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 ## Release definition of done
 
 Document exact supported interpreter/OS/architecture combinations from successful clean wheel installs, end-to-end HPO, regression tests, manager/UI checks and CI artifacts. Record unsupported optional features and migration limitations. Obtain maintainer approval before publishing or merging into master.
+
+- 2026-12-06 F04-17e.2 IN PROGRESS — scoped production glob 8.1.0 chain: minimatch 5.1.0 -> 5.1.9, brace-expansion 2.0.1 -> 2.1.8, no manifest or unrelated lock changes. A/B exact registry and lock review PASS; C paired production audit PASS, 20 -> 18 flagged package records (critical 2 unchanged, high 7 -> 5, moderate 11 unchanged), 60 -> 49 distinct advisory URLs, 22 -> 20 affected paths, all 18 retained records identical. Merged baseline remains 20. D locked install/strict compile/lint and source/license review, E matching/experiment-lock/archive and manager/Python/native/HPO runtime gates, F CI and explicit maintainer merge decision pending. c.2 BLOCKED, f/proxy-compat and release gates open; no waiver.

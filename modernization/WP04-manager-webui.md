@@ -201,7 +201,9 @@ F04-14 REPRODUCED warning: DEP0190 on actual local HPO and 22-test integration r
 
 ## Handoff
 
-Current handoff (2026-12-06): PR #23 merged at 9e2e41c2, F04-17e.1 RESOLVED (tested scope), final CI 47617100364 PASS; 115/115 existing regressions, 13/13 standalone diagnostics, real HPO 6/6, merged lock audit 20 records (2 critical unchanged). Next proposed F04-17e.2 matching dependencies; c.2 BLOCKED, e IN PROGRESS, f and proxy-compat OPEN. Release gates remain open; no waiver.
+2026-12-06 F04-17e.2 IN PROGRESS — scoped production glob 8.1.0 chain: minimatch 5.1.0 -> 5.1.9, brace-expansion 2.0.1 -> 2.1.8, no manifest or unrelated lock changes. A/B exact registry and lock review PASS; C paired production audit PASS, 20 -> 18 flagged package records (critical 2 unchanged, high 7 -> 5, moderate 11 unchanged), 60 -> 49 distinct advisory URLs, 22 -> 20 affected paths, all 18 retained records identical. Merged baseline remains 20. D locked install/strict compile/lint and source/license review, E matching/experiment-lock/archive and manager/Python/native/HPO runtime gates, F CI and explicit maintainer merge decision pending. c.2 BLOCKED, f/proxy-compat and release gates open; no waiver.
+
+Current handoff (2026-12-06): F04-17e.2 A–C PASS, candidate audit 18 vs merged baseline 20; D installation/static review and E runtime acceptance, F CI/maintainer decision pending. c.2 BLOCKED, e IN PROGRESS, f/proxy-compat OPEN; no waiver.
 
 Previous handoff (PR #21, historical): 2026-12-05: [PR #21](https://github.com/2103simon/nni/pull/21) merged at `33959350b0ac3aeb34c393d0fe79ce34b56f4377`; final [CI 47541576833](https://github.com/2103simon/nni/actions/runs/47541576833) passed Python 3.11 and 3.14. Merge tree identical to reviewed head, manifest/lock unchanged. F04-17d RESOLVED in tested scope; latest reviewed paired audit 28 -> 22 names, two critical remain, no new or changed retained records. Cumulative 140 distinct reviewed tests across 23 files, real six-trial HPO passed. Next reassess c.2 BLOCKED and c.3 OPEN as agreed; e/f, production-only runtime and release closure remain open. No risk waiver. See B03.6.
 
