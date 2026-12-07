@@ -37,6 +37,29 @@ Working integration branch: `modernization/python-compatibility`. Default branch
 - Do not load untrusted pickles or serialized objects. Do not install from arbitrary forks without review.
 - Do not delete history, rewrite shared branches, or use destructive commands on user data.
 
+## Local diagnostic filesystem and execution handoff
+
+For maintainer-run Linux/WSL modernization diagnostics, keep the integration checkout, build worktree, reusable diagnostic drivers and per-run evidence separate. The standard local layout is:
+
+```text
+~/code/nni/                                      # integration source checkout
+~/code/nni-build/                                # separate build/toolchain area
+  toolchain/modernization/diagnostics/
+    pr<PR>-validation-<existing-session-id>/
+      scripts/                                   # downloaded diagnostic drivers
+        <task>-step-<checkpoint>.sh
+        <task>-step-<checkpoint>-r2.sh             # corrected driver, not an overwrite
+      step-<checkpoint>-<unique-id>/               # one new evidence directory per run
+        task.log / comparison.json / summary log
+        test-exits.tsv / runtime-evidence.sha256
+```
+
+- Reuse the active PR's already established validation root and existing isolated worktree; verify their exact locations from the current handoff/evidence before generating a script. Do not start a parallel validation root, relocate the worktree or assume the session ID from another PR. For a new PR, create a unique validation root once and record it in the handoff. Use `$HOME` or an explicitly verified absolute path, not a hardcoded personal username.
+- Deliver maintainer-run diagnostic drivers as downloadable files with Linux LF line endings and a task/checkpoint-specific filename, suitable for download on Windows and copy into the WSL `scripts/` directory. Provide the exact destination, a Windows Explorer access command (e.g. `cd "$validation_root/scripts" && explorer.exe .`), the driver SHA-256, `bash -n` and `bash "$script"` commands. Inspect generated scripts and embedded code before execution. No global installation is implied.
+- Write each invocation's outputs to a fresh `mktemp -d "$validation_root/step-<checkpoint>-XXXXXX"` directory alongside `scripts/`, never inside `scripts/` or the integration checkout. Print its absolute path at startup and completion/failure. Put disposable homes, fixtures, caches, emitted assets and generated helper scripts in the run directory (or an explicitly recorded existing isolated worktree). Preserve the pinned toolchain and other existing worktrees; no host experiment data access.
+- Keep prior driver versions and all successful, failed or interrupted run evidence intact. Revisions use a new filename (e.g. `-r2.sh`); reruns allocate new output directories. Never overwrite or clean previous evidence to obtain a passing result. Record exact source revisions, tool versions, test identities, exit codes, warnings, raw reports and checksums; verify relevant prior manifests and final integrity guards. Preserve failure evidence even if final manifest generation is not reached.
+- Keep one-off drivers, local evidence and machine-specific generated files outside Git. Durable regression tests and their maintained test helpers belong in the repository's existing test tree; commit those and concise sanitized progress documentation through the topic PR as appropriate. Do not confuse a standalone diagnostic PASS with committed test acceptance, CI, merge or release approval.
+
 ## Evidence and completion
 
 Use the status vocabulary in the roadmap. Check a task only when its explicit acceptance criteria are met and evidence is linked (commit/PR, CI run or reproducible command and result). Record partial success and blockers instead of checking incomplete tasks. A static finding can be confirmed as code evidence without being a reproduced runtime failure.
