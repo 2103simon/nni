@@ -2,7 +2,6 @@
 // Licensed under the MIT license.
 
 import assert from 'assert/strict';
-import fs from 'fs';
 import * as timersPromises from 'timers/promises';
 
 import { Deferred } from 'ts-deferred';
@@ -10,7 +9,9 @@ import { Deferred } from 'ts-deferred';
 import { getLogger, Logger } from 'common/log';
 import globals from 'common/globals';
 import { isAlive } from 'common/utils';
-import { withLock, withLockNoWait } from './utils';
+import { RegistryData, RegistryDataError } from './registryJson';
+import { tryWithRegistryLock, withRegistryLock } from './registryLock';
+import { publishRegistry, readRegistry } from './registryPublication';
 
 const logger: Logger = getLogger('experiments_manager');
 
@@ -19,95 +20,99 @@ interface CrashedInfo {
     isCrashed: boolean;
 }
 
-interface FileInfo {
-    buffer: Buffer;
-    mtime: number;
+function isRecord(value: unknown): value is RegistryData {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 export class ExperimentsManager {
-    private profileUpdateTimer: Record<string, NodeJS.Timeout | undefined> = {};
+    private profileUpdateTimer: Record<string, NodeJS.Timeout | undefined> = Object.create(null);
 
     constructor() {
         globals.shutdown.register('experiments_manager', this.cleanUp.bind(this));
     }
 
     public async getExperimentsInfo(): Promise<JSON> {
-        const fileInfo: FileInfo = await withLock(globals.paths.experimentsList, () => this.readExperimentsInfo());
-        const experimentsInformation = JSON.parse(fileInfo.buffer.toString());
-        const expIdList: Array<string> = Object.keys(experimentsInformation).filter((expId) => {
-            return experimentsInformation[expId]['status'] !== 'STOPPED';
-        });
-        const updateList: Array<CrashedInfo> = (await Promise.all(expIdList.map((expId) => {
-            return this.checkCrashed(expId, experimentsInformation[expId]['pid']);
-        }))).filter(crashedInfo => crashedInfo.isCrashed);
-        if (updateList.length > 0){
-            const result = await withLock(globals.paths.experimentsList, () => {
-                return this.updateAllStatus(updateList.map(crashedInfo => crashedInfo.experimentId), fileInfo.mtime)
-            });
+        const file = globals.paths.experimentsList;
+        const snapshot = await withRegistryLock(file, () => readRegistry(file));
+        const expIdList = Object.keys(snapshot.value);
+        const updateList = (await Promise.all(expIdList.map(expId => this.checkCrashed(expId, snapshot.value[expId]))))
+            .filter(info => info.isCrashed);
+        if (updateList.length > 0) {
+            const result = await withRegistryLock(file, () =>
+                this.updateAllStatus(file, updateList.map(info => info.experimentId), snapshot.raw));
             if (result !== undefined) {
-                return JSON.parse(JSON.stringify(Object.keys(result).map(key=>result[key])));
+                return JSON.parse(JSON.stringify(Object.values(result)));
             } else {
                 await timersPromises.setTimeout(500);
                 return await this.getExperimentsInfo();
             }
-        } else {
-            return JSON.parse(JSON.stringify(Object.keys(experimentsInformation).map(key=>experimentsInformation[key])));
         }
+        return JSON.parse(JSON.stringify(Object.values(snapshot.value)));
     }
 
     public setExperimentInfo(experimentId: string, key: string, value: any): void {
         try {
             if (this.profileUpdateTimer[key] !== undefined) {
-                // if a new call with the same timerId occurs, destroy the unfinished old one
+                // Preserve existing coalescing until the pair-keyed timer checkpoint.
                 clearTimeout(this.profileUpdateTimer[key]!);
                 this.profileUpdateTimer[key] = undefined;
             }
-            withLockNoWait(globals.paths.experimentsList, () => {
-                const experimentsInformation = JSON.parse(fs.readFileSync(globals.paths.experimentsList).toString());
-                assert(experimentId in experimentsInformation, `Experiment Manager: Experiment Id ${experimentId} not found, this should not happen`);
-                if (value !== undefined) {
-                    experimentsInformation[experimentId][key] = value;
-                } else {
-                    delete experimentsInformation[experimentId][key];
+            const file = globals.paths.experimentsList;
+            const attempt = tryWithRegistryLock(file, () => {
+                const { value: experiments } = readRegistry(file);
+                assert(Object.hasOwn(experiments, experimentId),
+                    `Experiment Manager: Experiment Id ${experimentId} not found, this should not happen`);
+                const record = experiments[experimentId];
+                if (!isRecord(record)) {
+                    throw new RegistryDataError('Cannot update unsupported experiment record');
                 }
-                fs.writeFileSync(globals.paths.experimentsList, JSON.stringify(experimentsInformation, null, 4));
+                if (value !== undefined) {
+                    // Define an own data property; never invoke an inherited setter.
+                    // The registry validator rejects reserved or unsupported values.
+                    Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
+                } else {
+                    delete record[key];
+                }
+                publishRegistry(file, experiments, globals.args.pythonInterpreter);
             });
-        } catch (err) {
-            logger.error(err);
-            logger.debug(`Experiment Manager: Retry set key value: ${experimentId} {${key}: ${value}}`);
-            if ((err as any).code === 'EEXIST' || (err as any).message === 'File has been locked.') {
+            if (!attempt.acquired) {
+                logger.debug(`Experiment Manager: Retry set key value: ${experimentId} {${key}}`);
                 this.profileUpdateTimer[key] = setTimeout(() => this.setExperimentInfo(experimentId, key, value), 100);
             }
+        } catch (err) {
+            // Only a structured acquisition-busy outcome schedules a retry.
+            // Callback, publication and release failures must never replay.
+            logger.error(err);
         }
     }
 
-    private readExperimentsInfo(): FileInfo {
-        const buffer: Buffer = fs.readFileSync(globals.paths.experimentsList);
-        const mtime: number = fs.statSync(globals.paths.experimentsList).mtimeMs;
-        return {buffer: buffer, mtime: mtime};
-    }
-
-    private async checkCrashed(expId: string, pid: number): Promise<CrashedInfo> {
-        const alive: boolean = await isAlive(pid);
-        return {experimentId: expId, isCrashed: !alive}
-    }
-
-    private updateAllStatus(updateList: Array<string>, timestamp: number): {[key: string]: any} | undefined {
-        if (timestamp !== fs.statSync(globals.paths.experimentsList).mtimeMs) {
-            return;
-        } else {
-            const experimentsInformation = JSON.parse(fs.readFileSync(globals.paths.experimentsList).toString());
-            updateList.forEach((expId: string) => {
-                if (experimentsInformation[expId]) {
-                    experimentsInformation[expId]['status'] = 'STOPPED';
-                    delete experimentsInformation[expId]['port'];
-                } else {
-                    logger.error(`Experiment Manager: Experiment Id ${expId} not found, this should not happen`);
-                }
-            });
-            fs.writeFileSync(globals.paths.experimentsList, JSON.stringify(experimentsInformation, null, 4));
-            return experimentsInformation;
+    private async checkCrashed(expId: string, record: unknown): Promise<CrashedInfo> {
+        if (!isRecord(record) || record['status'] === 'STOPPED') {
+            return {experimentId: expId, isCrashed: false};
         }
+        const pid = record['pid'];
+        // isAlive uses shell commands. Probe only positive integer PIDs in the
+        // signed 32-bit process ID range, never sentinel or unsupported data.
+        if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) {
+            return {experimentId: expId, isCrashed: false};
+        }
+        const alive = await isAlive(pid);
+        return {experimentId: expId, isCrashed: !alive};
+    }
+
+    private updateAllStatus(file: string, updateList: Array<string>, snapshot: Buffer): RegistryData | undefined {
+        const { raw, value: experiments } = readRegistry(file);
+        if (!raw.equals(snapshot)) {
+            return undefined;
+        }
+        for (const expId of updateList) {
+            const record = experiments[expId];
+            assert(Object.hasOwn(experiments, expId) && isRecord(record), 'Registry status snapshot changed');
+            record['status'] = 'STOPPED';
+            delete record['port'];
+        }
+        publishRegistry(file, experiments, globals.args.pythonInterpreter);
+        return experiments;
     }
 
     private async cleanUp(): Promise<void> {
