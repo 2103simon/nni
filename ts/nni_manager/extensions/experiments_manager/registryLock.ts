@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const activeLocks = new Set<string>();
+const callbackLocks = new Set<string>();
 const retryCount = 100;
 const retryInterval = 50;
 
@@ -43,6 +44,15 @@ export function registryLockPath(file: string): string {
     checkRegularFile(registry);
     checkRegularFile(sidecar);
     return sidecar;
+}
+
+/** Canonical path only inside a successfully acquired synchronous callback. */
+export function heldRegistryPath(file: string): string {
+    const sidecar = registryLockPath(file);
+    if (!callbackLocks.has(sidecar)) {
+        throw new Error('Experiment registry lock is not held by this callback');
+    }
+    return sidecar.slice(0, -'.sqlite-lock'.length);
 }
 
 function isSqliteBusy(error: unknown): boolean {
@@ -85,7 +95,13 @@ export function tryWithRegistryLock<T>(file: string, callback: SyncCallback<T>):
             outcome = { acquired: false, error: new RegistryLockBusyError(file, error) };
         }
         if (transaction) {
-            const value = callback();
+            callbackLocks.add(sidecar);
+            let value: T;
+            try {
+                value = callback();
+            } finally {
+                callbackLocks.delete(sidecar);
+            }
             if (isThenable(value)) {
                 throw new Error('Experiment registry lock callback must be synchronous');
             }
