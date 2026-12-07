@@ -30,6 +30,11 @@ import {
 import { createDispatcherInterface, IpcInterface } from './ipcInterface';
 import { spawnDispatcher } from './dispatcher_process';
 
+function throwShutdownErrors(errors: unknown[]): void {
+    if (errors.length === 1) { throw errors[0]; }
+    if (errors.length > 1) { throw new AggregateError(errors, 'NNIManager shutdown cleanup failed'); }
+}
+
 /**
  * NNIManager which implements Manager interface
  */
@@ -332,35 +337,38 @@ class NNIManager implements Manager {
     }
 
     private async stopExperiment(): Promise<void> {
-        // The REST server can be stopped before an experiment has been submitted.
-        // In that case there is no profile to persist or training service to stop.
-        if (this.experimentProfile === undefined && this.trainingService === undefined
-                && this.dispatcher === undefined) {
-            this.status.status = 'STOPPING';
-            this.log.info('Stopping manager before experiment start.');
-            try {
-                await IocShim.get<TensorboardManager>(TensorboardManager).stop();
-            } finally {
-                await this.dataStore.close();
-            }
-            this.status.status = 'STOPPED';
-            return;
+        const errors: unknown[] = [];
+        try {
+            await this.stopExperimentTopHalf();
+        } catch (error) {
+            errors.push(error);
         }
-
-        await this.stopExperimentTopHalf();
-        await this.stopExperimentBottomHalf();
+        try {
+            // Attempt resource cleanup even when stopping the dispatcher fails.
+            // Do not publish a successful STOPPED status after a failed top half.
+            await this.stopExperimentBottomHalf(errors.length === 0);
+        } catch (error) {
+            errors.push(error);
+        }
+        throwShutdownErrors(errors);
     }
 
     private async stopExperimentTopHalf(): Promise<void> {
-        this.setStatus('STOPPING');
-        this.log.info('Stopping experiment, cleaning up ...');
+        // An early/partial startup may have no experiment profile yet.
+        if (this.experimentProfile === undefined) {
+            this.status.status = 'STOPPING';
+            this.log.info('Stopping manager before experiment start.');
+        } else {
+            this.setStatus('STOPPING');
+            this.log.info('Stopping experiment, cleaning up ...');
+        }
 
         if (this.dispatcher === undefined) {
-            this.log.error('Tuner has not been setup');
+            if (this.experimentProfile !== undefined) { this.log.error('Tuner has not been setup'); }
             return;
         }
 
-        this.trainingService.removeTrialJobMetricListener(this.trialJobMetricListener);
+        this.trainingService?.removeTrialJobMetricListener(this.trialJobMetricListener);
         // NOTE: this sending TERMINATE should be out of the if clause,
         // because when python dispatcher is started before nnimanager
         // this.dispatcherPid would not have a valid value (i.e., not >0).
@@ -378,36 +386,57 @@ class NNIManager implements Manager {
         this.dispatcher = undefined;
     }
 
-    private async stopExperimentBottomHalf(): Promise<void> {
-        try {
-            const trialJobList: TrialJobDetail[] = await this.trainingService.listTrialJobs();
-
-            // DON'T try to make it in parallel, the training service may not handle it well.
-            // If there is performance concern, consider to support batch cancellation on training service.
-            for (const trialJob of trialJobList) {
-                if (trialJob.status === 'RUNNING' ||
-                    trialJob.status === 'WAITING') {
-                    try {
-                        this.log.info(`cancelTrialJob: ${trialJob.id}`);
-                        await this.trainingService.cancelTrialJob(trialJob.id);
-                    } catch (error) {
-                        this.log.debug(`ignorable error on canceling trial ${trialJob.id}. ${error}`);
+    private async stopExperimentBottomHalf(finalizeProfile = true): Promise<void> {
+        const errors: unknown[] = [];
+        if (this.trainingService !== undefined) {
+            try {
+                const trialJobList: TrialJobDetail[] = await this.trainingService.listTrialJobs();
+                // Cancellation remains sequential and individual cancellation errors remain ignorable.
+                for (const trialJob of trialJobList) {
+                    if (trialJob.status === 'RUNNING' || trialJob.status === 'WAITING') {
+                        try {
+                            this.log.info(`cancelTrialJob: ${trialJob.id}`);
+                            await this.trainingService.cancelTrialJob(trialJob.id);
+                        } catch (error) {
+                            this.log.debug(`ignorable error on canceling trial ${trialJob.id}. ${error}`);
+                        }
                     }
                 }
+            } catch (error) {
+                errors.push(error);
             }
-            await this.trainingService.cleanUp();
-        } catch (err) {
-            this.log.error(`${(err as any).stack}`);
+            try {
+                await this.trainingService.cleanUp();
+            } catch (error) {
+                errors.push(error);
+            }
         }
-        if (this.experimentProfile.endTime === undefined) {
-            this.setEndtime();
+        if (finalizeProfile && errors.length === 0) {
+            try {
+                if (this.experimentProfile !== undefined) {
+                    if (this.experimentProfile.endTime === undefined) { this.setEndtime(); }
+                    await this.storeExperimentProfile();
+                    this.setStatus('STOPPED');
+                    this.log.info('Experiment stopped.');
+                }
+            } catch (error) {
+                errors.push(error);
+            }
         }
-        await this.storeExperimentProfile();
-        this.setStatus('STOPPED');
-        this.log.info('Experiment stopped.');
-
-        await IocShim.get<TensorboardManager>(TensorboardManager).stop();
-        await this.dataStore.close();
+        try {
+            await IocShim.get<TensorboardManager>(TensorboardManager).stop();
+        } catch (error) {
+            errors.push(error);
+        }
+        try {
+            await this.dataStore.close();
+        } catch (error) {
+            errors.push(error);
+        }
+        if (finalizeProfile && errors.length === 0 && this.experimentProfile === undefined) {
+            this.status.status = 'STOPPED';
+        }
+        throwShutdownErrors(errors);
     }
 
     public async getMetricData(trialJobId?: string, metricType?: MetricType): Promise<MetricDataRecord[]> {

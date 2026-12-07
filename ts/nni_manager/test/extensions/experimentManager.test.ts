@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import globals from '../../common/globals/unittest';
+import { ShutdownManager } from '../../common/globals/shutdown';
 import { ExperimentsManager } from '../../extensions/experiments_manager';
 import { registryLockPath, RegistryLockBusyError, withRegistryLockNoWait } from '../../extensions/experiments_manager/registryLock';
 import { publishRegistry, RegistryPublicationError } from '../../extensions/experiments_manager/registryPublication';
@@ -401,5 +402,109 @@ describe('Unit test for experiment manager', () => {
         assert.equal(delays, 4); assert.equal(entries, 1);
         assert.deepEqual(data().test, {id: 'test', pid: 127, status: 'STOPPED', unknown: base.test.unknown});
         assert.deepEqual(result, Object.values(data())); assertReleased();
+    });
+    it('final registry drain is idempotent and does not mutate an idle registry', async () => {
+        const raw = bytes();
+        const first = (manager as any).cleanUp();
+        assert.equal((manager as any).cleanUp(), first);
+        await first;
+        assert.deepEqual(bytes(), raw); assertNoRetry();
+    });
+    it('final registry drain waits for independent pending pairs to publish', async () => {
+        const timers = manualTimers();
+        busy(() => {
+            manager.setExperimentInfo('test', 'status', 'STOPPED');
+            manager.setExperimentInfo('test', 'port', undefined);
+        });
+        let completed = false;
+        const drain = (manager as any).cleanUp().then(() => { completed = true; });
+        await Promise.resolve(); assert.equal(completed, false);
+        timers.callbacks[0](); assert.equal(pending().size, 1);
+        timers.callbacks[1](); await drain;
+        assert.equal(data().test.status, 'STOPPED'); assert(!Object.hasOwn(data().test, 'port'));
+        assertNoRetry(); assertReleased();
+    });
+    it('final registry drain preserves sticky error identities including undefined', async () => {
+        const error = new Error('injected terminal');
+        terminal().set(pair('test', 'status'), error);
+        terminal().set(pair('test', 'port'), undefined);
+        await assert.rejects((manager as any).cleanUp(), (err: unknown) => {
+            assert(err instanceof AggregateError);
+            assert.equal(err.errors.length, 2);
+            assert.equal(err.errors[0].cause, error);
+            assert(Object.hasOwn(err.errors[1], 'cause'));
+            assert.equal(err.errors[1].cause, undefined);
+            return true;
+        });
+        assert.equal(terminal().size, 2); assertNoRetry();
+    });
+    it('final registry drain cancels pending tokens at its deadline without replay', async () => {
+        const timers = manualTimers(); const raw = bytes();
+        busy(() => manager.setExperimentInfo('test', 'status', 'STOPPED'));
+        terminal().set(pair('test', 'port'), new Error('earlier terminal'));
+        const started = performance.now();
+        await assert.rejects((manager as any).cleanUp(), (err: unknown) => {
+            assert(err instanceof AggregateError); assert.equal(err.errors.length, 2);
+            assert.match(err.errors[0].message, /pending after 5s/);
+            assert.match(err.errors[1].message, /Terminal experiment registry/);
+            return true;
+        });
+        assert(performance.now() - started >= 4900);
+        assert.deepEqual([...timers.canceled], [1]); assertNoRetry();
+        timers.callbacks[0](); assert.equal(timers.callbacks.length, 1);
+        assert.deepEqual(bytes(), raw); assertReleased();
+    });
+    it('shutdown runs registry drain once after concurrent ordinary callbacks even on failure', async () => {
+        const shutdown = new ShutdownManager();
+        patch(global.nni, 'shutdown', shutdown);
+        const registry = new ExperimentsManager();
+        const events: string[] = [];
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        shutdown.register('first', async () => {
+            events.push('first-start'); await gate;
+            registry.setExperimentInfo('test', 'status', 'STOPPED');
+            events.push('first-end'); throw new Error('primary cleanup error');
+        });
+        shutdown.register('second', async () => {
+            events.push('second'); release();
+        });
+        const original = (registry as any).drainUpdates.bind(registry);
+        patch(registry, 'drainUpdates', async () => {
+            events.push('drain'); assert.equal(data().test.status, 'STOPPED');
+            return original();
+        });
+        await (shutdown as any).runCallbacks();
+        assert.deepEqual(events, ['first-start', 'second', 'first-end', 'drain']);
+        assert.equal((shutdown as any).hasError, true);
+        assert.equal((shutdown as any).modules.size, 0);
+    });
+    it('shutdown includes registry first registered during ordinary cleanup', async () => {
+        const shutdown = new ShutdownManager();
+        patch(global.nni, 'shutdown', shutdown);
+        let registry!: ExperimentsManager;
+        shutdown.register('producer', async () => {
+            registry = new ExperimentsManager();
+            registry.setExperimentInfo('missing', 'status', 'STOPPED');
+        });
+        await (shutdown as any).runCallbacks();
+        assert.equal((shutdown as any).hasError, true);
+        assert((registry as any).cleanupPromise instanceof Promise);
+        assert.equal((shutdown as any).modules.size, 0);
+    });
+    it('shutdown reports a terminal registry failure even when ordinary cleanup also fails', async () => {
+        const shutdown = new ShutdownManager();
+        patch(global.nni, 'shutdown', shutdown);
+        const registry = new ExperimentsManager();
+        shutdown.register('ordinary', async () => {
+            registry.setExperimentInfo('missing', 'status', 'STOPPED');
+            throw new Error('primary cleanup error');
+        });
+        patch(globals.logStream, 'writeLineSync', (line: string) => { logs.push(line); });
+        await (shutdown as any).runCallbacks();
+        assert.equal((shutdown as any).hasError, true);
+        assert(logs.some(line => line.includes('ordinary') && line.includes('primary cleanup error')));
+        assert(logs.some(line => line.includes('experiments_manager') && line.includes('shutdown drain failed')));
+        assert.equal((shutdown as any).modules.size, 0);
     });
 });

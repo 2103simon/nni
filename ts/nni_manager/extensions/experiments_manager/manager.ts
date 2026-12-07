@@ -4,8 +4,6 @@
 import assert from 'assert/strict';
 import * as timersPromises from 'timers/promises';
 
-import { Deferred } from 'ts-deferred';
-
 import { getLogger, Logger } from 'common/log';
 import globals from 'common/globals';
 import { isAlive } from 'common/utils';
@@ -30,8 +28,13 @@ export class ExperimentsManager {
     // pair. A subsequent success is not proof that an earlier failure was harmless.
     private terminalUpdateErrors = new Map<string, unknown>();
 
+    private cleanupPromise?: Promise<void>;
+    private drainDeadline?: number;
+
     constructor() {
-        globals.shutdown.register('experiments_manager', this.cleanUp.bind(this));
+        // Registry writes can be produced by other shutdown callbacks. Drain only
+        // after those callbacks settle, including failures and standalone use.
+        globals.shutdown.register('experiments_manager', this.cleanUp.bind(this), true);
     }
 
     public async getExperimentsInfo(): Promise<JSON> {
@@ -90,6 +93,7 @@ export class ExperimentsManager {
                 const timer = setTimeout(() => {
                     // A canceled or obsolete callback must never replay a superseded value.
                     if (this.profileUpdateTimer.get(pair) !== timer) { return; }
+                    if (this.drainDeadline !== undefined && performance.now() >= this.drainDeadline) { return; }
                     this.profileUpdateTimer.delete(pair);
                     this.trySetExperimentInfo(pair, file, python, experimentId, key, value);
                 }, 100);
@@ -132,22 +136,34 @@ export class ExperimentsManager {
         return experiments;
     }
 
-    private async cleanUp(): Promise<void> {
-        const deferred = new Deferred<void>();
-        if (this.isUndone()) {
-            logger.debug('Experiment manager: something undone');
-            setTimeout(((deferred: Deferred<void>): void => {
-                if (this.isUndone()) {
-                    deferred.reject(new Error('Still has undone after 5s, forced stop.'));
-                } else {
-                    deferred.resolve();
-                }
-            }).bind(this), 5 * 1000, deferred);
-        } else {
-            logger.debug('Experiment manager: all clean up');
-            deferred.resolve();
+    private cleanUp(): Promise<void> {
+        this.cleanupPromise ??= this.drainUpdates();
+        return this.cleanupPromise;
+    }
+
+    private async drainUpdates(): Promise<void> {
+        const deadline = performance.now() + 5000;
+        this.drainDeadline = deadline;
+        while (this.isUndone() && performance.now() < deadline) {
+            await timersPromises.setTimeout(Math.min(50, Math.max(0, deadline - performance.now())));
         }
-        return deferred.promise;
+        const errors: Error[] = [];
+        if (this.isUndone()) {
+            const pending = Array.from(this.profileUpdateTimer.keys());
+            // Invalidate tokens before cancellation so an already queued callback
+            // cannot publish a value after the final drain has failed.
+            const timers = Array.from(this.profileUpdateTimer.values());
+            this.profileUpdateTimer.clear();
+            for (const timer of timers) { clearTimeout(timer); }
+            errors.push(new Error(`Experiment registry updates still pending after 5s: ${pending.join(', ')}`));
+        }
+        for (const [pair, error] of this.terminalUpdateErrors) {
+            errors.push(new Error(`Terminal experiment registry update failure: ${pair}`, { cause: error }));
+        }
+        if (errors.length > 0) {
+            throw new AggregateError(errors, 'Experiment registry shutdown drain failed');
+        }
+        logger.debug('Experiment manager: final drain complete');
     }
 
     private isUndone(): boolean {
