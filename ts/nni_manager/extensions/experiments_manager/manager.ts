@@ -25,7 +25,10 @@ function isRecord(value: unknown): value is RegistryData {
 }
 
 export class ExperimentsManager {
-    private profileUpdateTimer: Record<string, NodeJS.Timeout | undefined> = Object.create(null);
+    private profileUpdateTimer = new Map<string, NodeJS.Timeout>();
+    // Sticky terminal failures, bounded to the latest error per experiment/property
+    // pair. A subsequent success is not proof that an earlier failure was harmless.
+    private terminalUpdateErrors = new Map<string, unknown>();
 
     constructor() {
         globals.shutdown.register('experiments_manager', this.cleanUp.bind(this));
@@ -33,31 +36,38 @@ export class ExperimentsManager {
 
     public async getExperimentsInfo(): Promise<JSON> {
         const file = globals.paths.experimentsList;
-        const snapshot = await withRegistryLock(file, () => readRegistry(file));
-        const expIdList = Object.keys(snapshot.value);
-        const updateList = (await Promise.all(expIdList.map(expId => this.checkCrashed(expId, snapshot.value[expId]))))
-            .filter(info => info.isCrashed);
-        if (updateList.length > 0) {
+        for (;;) {
+            const snapshot = await withRegistryLock(file, () => readRegistry(file));
+            const expIdList = Object.keys(snapshot.value);
+            const updateList = (await Promise.all(expIdList.map(expId => this.checkCrashed(expId, snapshot.value[expId]))))
+                .filter(info => info.isCrashed);
+            if (updateList.length === 0) {
+                return JSON.parse(JSON.stringify(Object.values(snapshot.value)));
+            }
             const result = await withRegistryLock(file, () =>
                 this.updateAllStatus(file, updateList.map(info => info.experimentId), snapshot.raw));
             if (result !== undefined) {
                 return JSON.parse(JSON.stringify(Object.values(result)));
-            } else {
-                await timersPromises.setTimeout(500);
-                return await this.getExperimentsInfo();
             }
+            await timersPromises.setTimeout(500);
         }
-        return JSON.parse(JSON.stringify(Object.values(snapshot.value)));
     }
 
     public setExperimentInfo(experimentId: string, key: string, value: any): void {
+        // JSON encoding of two strings is injective, including delimiter-like keys.
+        const pair = JSON.stringify([experimentId, key]);
+        const pending = this.profileUpdateTimer.get(pair);
+        if (pending !== undefined) {
+            clearTimeout(pending);
+            this.profileUpdateTimer.delete(pair);
+        }
+        this.trySetExperimentInfo(pair, globals.paths.experimentsList, globals.args.pythonInterpreter,
+            experimentId, key, value);
+    }
+
+    private trySetExperimentInfo(pair: string, file: string, python: string,
+        experimentId: string, key: string, value: any): void {
         try {
-            if (this.profileUpdateTimer[key] !== undefined) {
-                // Preserve existing coalescing until the pair-keyed timer checkpoint.
-                clearTimeout(this.profileUpdateTimer[key]!);
-                this.profileUpdateTimer[key] = undefined;
-            }
-            const file = globals.paths.experimentsList;
             const attempt = tryWithRegistryLock(file, () => {
                 const { value: experiments } = readRegistry(file);
                 assert(Object.hasOwn(experiments, experimentId),
@@ -73,15 +83,22 @@ export class ExperimentsManager {
                 } else {
                     delete record[key];
                 }
-                publishRegistry(file, experiments, globals.args.pythonInterpreter);
+                publishRegistry(file, experiments, python);
             });
             if (!attempt.acquired) {
                 logger.debug(`Experiment Manager: Retry set key value: ${experimentId} {${key}}`);
-                this.profileUpdateTimer[key] = setTimeout(() => this.setExperimentInfo(experimentId, key, value), 100);
+                const timer = setTimeout(() => {
+                    // A canceled or obsolete callback must never replay a superseded value.
+                    if (this.profileUpdateTimer.get(pair) !== timer) { return; }
+                    this.profileUpdateTimer.delete(pair);
+                    this.trySetExperimentInfo(pair, file, python, experimentId, key, value);
+                }, 100);
+                this.profileUpdateTimer.set(pair, timer);
             }
         } catch (err) {
             // Only a structured acquisition-busy outcome schedules a retry.
             // Callback, publication and release failures must never replay.
+            this.terminalUpdateErrors.set(pair, err);
             logger.error(err);
         }
     }
@@ -134,8 +151,6 @@ export class ExperimentsManager {
     }
 
     private isUndone(): boolean {
-        return Object.keys(this.profileUpdateTimer).filter((key: string) => {
-            return this.profileUpdateTimer[key] !== undefined;
-        }).length > 0;
+        return this.profileUpdateTimer.size > 0;
     }
 }

@@ -57,9 +57,10 @@ describe('Unit test for experiment manager', () => {
     });
     afterEach(() => {
         // Cancel only test-owned pending timers even if an assertion fails.
-        for (const timer of Object.values((manager as any).profileUpdateTimer) as NodeJS.Timeout[]) {
+        for (const timer of ((manager as any).profileUpdateTimer as Map<string, NodeJS.Timeout>).values()) {
             clearTimeout(timer);
         }
+        (manager as any).profileUpdateTimer.clear();
         for (const undo of restore.reverse()) { undo(); }
         fs.rmSync(root, { force: true, recursive: true });
         globals.reset();
@@ -221,5 +222,184 @@ describe('Unit test for experiment manager', () => {
         const result = await manager.getExperimentsInfo() as unknown as any[];
         assert.deepEqual(probes, [123, 456]); assert.equal(result[0].pid, 456);
         assert.equal(result[0].status, 'INITIALIZED'); assert.equal(data().test.port, 8080); assertReleased();
+    });
+    // Deterministic timer controls; real SQLite contention and publication remain in use.
+    function manualTimers(): { callbacks: Array<() => void>; canceled: Set<number> } {
+        const callbacks: Array<() => void> = [];
+        const canceled = new Set<number>();
+        patch(global, 'setTimeout', (callback: () => void, ms: number) => {
+            assert.equal(ms, 100);
+            callbacks.push(callback);
+            return callbacks.length;
+        });
+        patch(global, 'clearTimeout', (handle: number) => { canceled.add(handle); });
+        return {callbacks, canceled};
+    }
+    function busy(callback: () => void): void {
+        const db = new DatabaseSync(registryLockPath(file));
+        db.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
+        try { callback(); } finally { db.exec('ROLLBACK'); db.close(); }
+    }
+    function pending(): Map<string, NodeJS.Timeout> { return (manager as any).profileUpdateTimer; }
+    function terminal(): Map<string, unknown> { return (manager as any).terminalUpdateErrors; }
+    function pair(id: string, key: string): string { return JSON.stringify([id, key]); }
+
+    it('independent experiments retain pending updates for the same property', () => {
+        fs.writeFileSync(file, JSON.stringify({...base, second: {status: 'INITIALIZED'}}));
+        const timers = manualTimers(); const raw = bytes();
+        busy(() => {
+            manager.setExperimentInfo('test', 'status', 'RUNNING');
+            manager.setExperimentInfo('second', 'status', 'STOPPED');
+            assert.equal(pending().size, 2); assert.equal(timers.canceled.size, 0);
+            assert.deepEqual(bytes(), raw);
+        });
+        timers.callbacks[1](); assert.equal(pending().size, 1);
+        timers.callbacks[0](); assertNoRetry();
+        assert.equal(data().test.status, 'RUNNING'); assert.equal(data().second.status, 'STOPPED');
+        assert.equal(terminal().size, 0); assertReleased();
+    });
+    it('same experiment different properties retain independent pending updates', () => {
+        const timers = manualTimers();
+        busy(() => {
+            manager.setExperimentInfo('test', 'status', 'RUNNING');
+            manager.setExperimentInfo('test', 'port', undefined);
+            assert.equal(pending().size, 2);
+        });
+        timers.callbacks[0](); timers.callbacks[1]();
+        assert.equal(data().test.status, 'RUNNING'); assert(!Object.hasOwn(data().test, 'port'));
+        assertNoRetry(); assert.equal(terminal().size, 0); assertReleased();
+    });
+    it('same pair supersession invalidates even a delivered canceled callback', () => {
+        const timers = manualTimers(); const raw = bytes();
+        busy(() => {
+            manager.setExperimentInfo('test', 'status', 'OLD');
+            manager.setExperimentInfo('test', 'status', 'NEW');
+            assert.equal(pending().size, 1); assert.deepEqual([...timers.canceled], [1]);
+        });
+        timers.callbacks[0](); assert.deepEqual(bytes(), raw); assert.equal(pending().size, 1);
+        timers.callbacks[1](); assert.equal(data().test.status, 'NEW');
+        const after = bytes(); const ino = fs.statSync(file).ino;
+        timers.callbacks[0](); timers.callbacks[1]();
+        assert.deepEqual(bytes(), after); assert.equal(fs.statSync(file).ino, ino);
+        assertNoRetry(); assert.equal(terminal().size, 0); assertReleased();
+    });
+    it('immediate same pair success prevents older timer replay', () => {
+        const timers = manualTimers();
+        busy(() => manager.setExperimentInfo('test', 'status', 'OLD'));
+        manager.setExperimentInfo('test', 'status', 'NEW');
+        const raw = bytes(); const ino = fs.statSync(file).ino;
+        timers.callbacks[0]();
+        assert.equal(data().test.status, 'NEW'); assert.deepEqual(bytes(), raw);
+        assert.equal(fs.statSync(file).ino, ino); assertNoRetry(); assertReleased();
+    });
+    it('pair encoding distinguishes delimiter and prototype-like field names', () => {
+        fs.writeFileSync(file, JSON.stringify({'a:b': {}, a: {}, toString: {}}));
+        const timers = manualTimers();
+        busy(() => {
+            manager.setExperimentInfo('a:b', 'c', 1);
+            manager.setExperimentInfo('a', 'b:c', 2);
+            manager.setExperimentInfo('toString', 'toString', 3);
+            assert.equal(pending().size, 3);
+        });
+        for (const callback of timers.callbacks) { callback(); }
+        assert.deepEqual(data(), {'a:b': {c: 1}, a: {'b:c': 2}, toString: {toString: 3}});
+        assertNoRetry(); assert.equal(terminal().size, 0); assertReleased();
+    });
+    it('repeated contention replaces only its own retry token', () => {
+        const timers = manualTimers(); const raw = bytes();
+        busy(() => {
+            manager.setExperimentInfo('test', 'status', 'RUNNING');
+            timers.callbacks[0]();
+            assert.equal(timers.callbacks.length, 2); assert.equal(pending().size, 1);
+            timers.callbacks[0](); assert.equal(timers.callbacks.length, 2);
+            assert.deepEqual(bytes(), raw); assert.equal(terminal().size, 0);
+        });
+        timers.callbacks[1](); assert.equal(data().test.status, 'RUNNING');
+        assertNoRetry(); assertReleased();
+    });
+    it('terminal retry failure records original error and never reschedules', () => {
+        const timers = manualTimers(); const raw = bytes();
+        busy(() => manager.setExperimentInfo('test', 'status', 'RUNNING'));
+        const error = new RegistryLockBusyError(file, new Error('injected callback'));
+        const original = fs.readFileSync;
+        patch(fs, 'readFileSync', (...args: any[]) => {
+            if (typeof args[0] === 'number') { throw error; }
+            return (original as any)(...args);
+        });
+        timers.callbacks[0]();
+        assert.equal(terminal().get(pair('test', 'status')), error);
+        assert.equal(timers.callbacks.length, 1); assertNoRetry(); assert.deepEqual(bytes(), raw);
+        timers.callbacks[0](); assert.equal(terminal().size, 1); assertReleased();
+    });
+    it('terminal errors remain sticky across later successful updates', () => {
+        const original = fs.readFileSync; const error = new Error('injected terminal');
+        patch(fs, 'readFileSync', (...args: any[]) => {
+            if (typeof args[0] === 'number') { throw error; }
+            return (original as any)(...args);
+        });
+        manager.setExperimentInfo('test', 'status', 'OLD');
+        assert.equal(terminal().get(pair('test', 'status')), error);
+        restore.pop()!();
+        manager.setExperimentInfo('test', 'port', 9090);
+        manager.setExperimentInfo('test', 'status', 'NEW');
+        assert.equal(data().test.status, 'NEW'); assert.equal(data().test.port, 9090);
+        assert.equal(terminal().get(pair('test', 'status')), error);
+        assert.equal(terminal().size, 1); assertNoRetry(); assertReleased();
+    });
+    it('terminal tracking distinguishes thrown undefined from absent error', () => {
+        const original = fs.readFileSync; const raw = bytes();
+        patch(fs, 'readFileSync', (...args: any[]) => {
+            if (typeof args[0] === 'number') { throw undefined; }
+            return (original as any)(...args);
+        });
+        manager.setExperimentInfo('test', 'status', 'RUNNING');
+        assert(terminal().has(pair('test', 'status')));
+        assert.equal(terminal().get(pair('test', 'status')), undefined);
+        assert.deepEqual(bytes(), raw); assertNoRetry(); assertReleased();
+    });
+    it('terminal postpublication error records outcome without replay', () => {
+        const original = fs.renameSync; let calls = 0;
+        patch(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+            calls++; original(from, to); throw new Error('injected after rename');
+        });
+        manager.setExperimentInfo('test', 'status', 'RUNNING');
+        const error = terminal().get(pair('test', 'status'));
+        assert(error instanceof RegistryPublicationError); assert.equal(error.published, true);
+        assert.equal(calls, 1); assert.equal(data().test.status, 'RUNNING'); assertNoRetry(); assertReleased();
+    });
+    it('terminal lock cleanup failure retains aggregate error without replay', () => {
+        const original = DatabaseSync.prototype.exec; let calls = 0;
+        patch(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string): void {
+            original.call(this, sql);
+            if (sql === 'ROLLBACK') { calls++; throw new Error('injected rollback'); }
+        });
+        manager.setExperimentInfo('test', 'status', 'RUNNING');
+        const error = terminal().get(pair('test', 'status'));
+        assert(error instanceof AggregateError); assert.match(error.message, /cleanup failed/);
+        assert.equal(calls, 1); assert.equal(data().test.status, 'RUNNING'); assertNoRetry();
+        restore.pop()!(); assertReleased();
+    });
+    it('repeated stale snapshots refresh iteratively without recursive public entry', async () => {
+        const timerPromises = require('timers/promises');
+        let delays = 0; let entries = 0;
+        patch(timerPromises, 'setTimeout', async (ms: number) => { assert.equal(ms, 500); delays++; });
+        const original = manager.getExperimentsInfo.bind(manager);
+        patch(manager, 'getExperimentsInfo', async () => { entries++; return original(); });
+        const date = new Date(1700000000000); fs.utimesSync(file, date, date);
+        patch(utils, 'isAlive', async (pid: number) => {
+            probes.push(pid);
+            if (probes.length <= 4) {
+                withRegistryLockNoWait(file, () => {
+                    publishRegistry(file, {...base, test: {...base.test, pid: pid + 1}}, python);
+                    fs.utimesSync(file, date, date);
+                });
+            }
+            return false;
+        });
+        const result = await manager.getExperimentsInfo();
+        assert.deepEqual(probes, [123, 124, 125, 126, 127]);
+        assert.equal(delays, 4); assert.equal(entries, 1);
+        assert.deepEqual(data().test, {id: 'test', pid: 127, status: 'STOPPED', unknown: base.test.unknown});
+        assert.deepEqual(result, Object.values(data())); assertReleased();
     });
 });
