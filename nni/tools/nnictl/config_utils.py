@@ -1,11 +1,14 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 
+import copy
 import os
 import sqlite3
 import nni
 from .constants import NNI_HOME_DIR
-from .common_utils import get_file_lock
+from .registry_json import RegistryDataError
+from .registry_lock import RegistryLock
+from .registry_publication import RegistryPublicationError, publish_registry, read_registry
 
 def config_v0_to_v1(config: dict) -> dict:
     if 'clusterMetaData' not in config:
@@ -106,70 +109,94 @@ class Experiments:
     def __init__(self, home_dir=NNI_HOME_DIR):
         os.makedirs(home_dir, exist_ok=True)
         self.experiment_file = os.path.join(home_dir, '.experiment')
-        self.lock = get_file_lock(self.experiment_file, stale=2)
+        self.lock = RegistryLock(self.experiment_file)
+        self._raw_snapshot = None
         with self.lock:
             self.experiments = self.read_file()
+
+    def _fresh(self):
+        self.experiments = self.read_file()
+        # Only copy already validated plain registry data, not caller objects.
+        return copy.deepcopy(self.experiments)
+
+    def _publish(self, staged):
+        # A raw write requires a fresh snapshot after any attempted publication.
+        self._raw_snapshot = None
+        try:
+            publish_registry(self.lock, staged)
+        except RegistryPublicationError as error:
+            if error.published is True:
+                self.experiments = staged
+            elif error.published is None:
+                # The replacement outcome is uncertain; try to observe the
+                # actual registry under the same lock, without replaying it.
+                try:
+                    _, self.experiments = read_registry(self.lock)
+                except BaseException as observation:
+                    raise BaseExceptionGroup('Registry publication and readback failed',
+                                             [error, observation]) from error
+            raise
+        else:
+            # Update before leaving the lock: a later release error does not
+            # undo a successful replacement and must not trigger replay.
+            self.experiments = staged
 
     def add_experiment(self, expId, port, startTime, platform, experiment_name, endTime='N/A', status='INITIALIZED',
                        tag=[], pid=None, webuiUrl=[], logDir='', prefixUrl=None):
         '''set {key:value} pairs to self.experiment'''
         with self.lock:
-            self.experiments = self.read_file()
-            self.experiments[expId] = {}
-            self.experiments[expId]['id'] = expId
-            self.experiments[expId]['port'] = port
-            self.experiments[expId]['startTime'] = startTime
-            self.experiments[expId]['endTime'] = endTime
-            self.experiments[expId]['status'] = status
-            self.experiments[expId]['platform'] = platform
-            self.experiments[expId]['experimentName'] = experiment_name
-            self.experiments[expId]['tag'] = tag
-            self.experiments[expId]['pid'] = pid
-            self.experiments[expId]['webuiUrl'] = webuiUrl
-            self.experiments[expId]['logDir'] = str(logDir)
-            self.experiments[expId]['prefixUrl'] = prefixUrl
-            self.write_file()
+            staged = self._fresh()
+            staged[expId] = {'id': expId, 'port': port, 'startTime': startTime, 'endTime': endTime,
+                             'status': status, 'platform': platform, 'experimentName': experiment_name,
+                             'tag': tag, 'pid': pid, 'webuiUrl': webuiUrl, 'logDir': str(logDir),
+                             'prefixUrl': prefixUrl}
+            self._publish(staged)
 
     def update_experiment(self, expId, key, value):
         '''Update experiment'''
         with self.lock:
-            self.experiments = self.read_file()
-            if expId not in self.experiments:
+            staged = self._fresh()
+            if expId not in staged:
                 return False
+            if type(staged[expId]) is not dict:
+                raise RegistryDataError('Cannot update unsupported experiment record')
             if value is None:
-                self.experiments[expId].pop(key, None)
+                staged[expId].pop(key, None)
             else:
-                self.experiments[expId][key] = value
-            self.write_file()
-            return True
+                staged[expId][key] = value
+            self._publish(staged)
+        return True
 
     def remove_experiment(self, expId):
         '''remove an experiment by id'''
         with self.lock:
-            self.experiments = self.read_file()
-            if expId in self.experiments:
-                self.experiments.pop(expId)
-            self.write_file()
+            staged = self._fresh()
+            staged.pop(expId, None)
+            self._publish(staged)
 
     def get_all_experiments(self):
         '''return all of experiments'''
         return self.experiments
 
     def write_file(self):
-        '''save config to local file'''
-        try:
-            with open(self.experiment_file, 'w', encoding='utf_8') as file:
-                nni.dump(self.experiments, file, indent=4)
-        except IOError as error:
-            print('Error:', error)
-            return ''
+        '''Publish the caller's mapping under its held lock and current snapshot.'''
+        self.lock.held_path
+        snapshot = self._raw_snapshot
+        if snapshot is None or snapshot[1] is not self.experiments:
+            raise RegistryDataError('Registry write requires a current read_file snapshot')
+        staged = self.experiments
+        self._raw_snapshot = None
+        self.experiments = snapshot[2]
+        raw, current = read_registry(self.lock)
+        self.experiments = current
+        if raw != snapshot[0]:
+            raise RegistryDataError('Registry snapshot changed before write_file')
+        self._publish(staged)
 
     def read_file(self):
-        '''load config from local file'''
-        if os.path.exists(self.experiment_file):
-            try:
-                with open(self.experiment_file, 'r', encoding='utf_8') as file:
-                    return nni.load(fp=file)
-            except ValueError:
-                return {}
-        return {}
+        '''Load a validated mapping under the caller's held registry lock.'''
+        self.lock.held_path
+        self._raw_snapshot = None
+        raw, value = read_registry(self.lock)
+        self._raw_snapshot = (raw, value, copy.deepcopy(value))
+        return value
