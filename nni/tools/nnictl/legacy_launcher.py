@@ -70,6 +70,7 @@ def start_rest_server(port, platform, mode, experiment_id, foreground=False, log
     cmds = [node_command, '--max-old-space-size=4096', entry_file, '--port', str(port), '--mode', platform, \
             '--experiment-id', experiment_id]
     cmds += ['--action', mode]
+    cmds += ['--python-interpreter', sys.executable]
     if log_dir is not None:
         cmds += ['--experiments-directory', log_dir]
     if log_level is not None:

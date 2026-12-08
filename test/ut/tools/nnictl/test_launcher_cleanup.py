@@ -113,3 +113,29 @@ def test_registration_primary_preserved(kind, failure, monkeypatch, tmp_path):
     assert any('Failed to kill' in note for note in primary.__notes__)
     if kind == 'modern':
         assert any('Failed to report' in note for note in primary.__notes__)
+
+
+@pytest.mark.parametrize('prefix', [None, 'fixture-prefix'])
+def test_legacy_manager_uses_current_interpreter(prefix, monkeypatch, tmp_path):
+    # Exercise real command construction; do not start a manager in this unit test.
+    package = SimpleNamespace(__path__=[str(tmp_path)])
+    monkeypatch.setitem(sys.modules, 'nni_node', package)
+    monkeypatch.setattr(legacy, 'detect_port', lambda _port: False)
+    monkeypatch.setattr(legacy, 'get_log_path', lambda _id: (str(tmp_path / 'out'), str(tmp_path / 'err')))
+    prefix_setter = Mock()
+    monkeypatch.setattr(legacy, 'set_prefix_url', prefix_setter)
+    spawn = Mock()
+    monkeypatch.setattr(legacy, 'Popen', spawn)
+    proc, start = legacy.start_rest_server(8081, 'local', 'create', 'fixture', False,
+                                          str(tmp_path), 'debug', prefix)
+    assert proc is spawn.return_value and type(start) is int
+    spawn.assert_called_once()
+    argv = spawn.call_args.args[0]
+    assert argv.count('--python-interpreter') == 1
+    assert argv[argv.index('--python-interpreter') + 1] == sys.executable
+    assert ('--url-prefix' in argv) == (prefix is not None)
+    if prefix is not None:
+        assert argv[argv.index('--url-prefix') + 1] == prefix
+        prefix_setter.assert_called_once_with(prefix)
+    else:
+        prefix_setter.assert_not_called()
