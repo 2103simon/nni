@@ -419,11 +419,16 @@ async function testAddCustomizedTrialJobFail(): Promise<void> {
 async function testAddCustomizedTrialJob(): Promise<void> {
     // max trial number has been extended to 7, adding customized trial here will be succeeded
     const sequenceId = await nniManager.addCustomizedTrialJob('{"lr": 0.006}');
-    await timersPromises.setTimeout(1000);
-    const trialJobDetails = await nniManager.listTrialJobs();
-    const customized = trialJobDetails.find(element =>
+    // Submission is asynchronous; wait for the exact trial rather than a fixed poll interval.
+    const deadline = performance.now() + 5000;
+    const findCustomized = async () => (await nniManager.listTrialJobs()).find(element =>
         element.hyperParameters !== undefined
         && element.hyperParameters[0] === '{"parameter_id":null,"parameter_source":"customized","parameters":{"lr":0.006}}');
+    let customized = await findCustomized();
+    while (customized === undefined && performance.now() < deadline) {
+        await timersPromises.setTimeout(50);
+        customized = await findCustomized();
+    }
     assert.notEqual(customized, undefined);
 }
 
