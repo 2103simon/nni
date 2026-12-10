@@ -22,6 +22,12 @@ TEST_FILES = (
     'test/ut/sdk/test_native_hpo_tuners.py',
     'test/ut/sdk/test_tpe_categorical_history.py',
     'test/ut/tools/test_node_toolchain.py',
+    'test/ut/tools/nnictl/test_config_utils.py',
+    'test/ut/tools/nnictl/test_registry_lock.py',
+    'test/ut/tools/nnictl/test_registry_lock_ownership.py',
+    'test/ut/tools/nnictl/test_registry_json.py',
+    'test/ut/tools/nnictl/test_registry_publication.py',
+    'test/ut/tools/nnictl/test_launcher_cleanup.py',
 )
 
 

@@ -12,7 +12,9 @@
  *  it should not register shutdown callback on its own,
  *  instead the parent module should take care of its destruction.
  *
- *  Upon shutdown, all callbacks will be invoked *concurrently*. No guarantee on order.
+ *  Upon shutdown, ordinary callbacks are invoked *concurrently*. No guarantee on order.
+ *  A callback registered with afterOthers=true runs in a final phase after all
+ *  ordinary callbacks settle, even if an ordinary callback fails.
  *
  *  A module can request for shutdown when unrecoverable error occurs:
  *
@@ -36,12 +38,18 @@ export class ShutdownManager {
     private processStatus: 'initializing' | 'running' | 'stopping' = 'initializing';
     private modules: Map<string, () => Promise<void>> = new Map();
     private hasError: boolean = false;
+    private finalizers = new Set<string>();
 
-    public register(moduleName: string, shutdownCallback: () => Promise<void>): void {
+    public register(moduleName: string, shutdownCallback: () => Promise<void>, afterOthers = false): void {
         if (this.modules.has(moduleName)) {
             logger.error(`Module ${moduleName} has registered twice.`, new Error().stack);
         }
         this.modules.set(moduleName, shutdownCallback);
+        if (afterOthers) {
+            this.finalizers.add(moduleName);
+        } else {
+            this.finalizers.delete(moduleName);
+        }
     }
 
     public initiate(reason: string): void {
@@ -61,6 +69,7 @@ export class ShutdownManager {
             process.exit(1);
         } else if (this.processStatus !== 'stopping') {
             this.modules.delete(moduleName);
+            this.finalizers.delete(moduleName);
             this.shutdown();
         }
     }
@@ -73,10 +82,10 @@ export class ShutdownManager {
         }
     }
 
-    private shutdown(): void {
-        this.processStatus = 'stopping';
-
-        const promises = Array.from(this.modules).map(async ([moduleName, callback]) => {
+    private async runCallbacks(): Promise<void> {
+        const entries = Array.from(this.modules);
+        const ordinary = entries.filter(([name]) => !this.finalizers.has(name));
+        const run = async ([moduleName, callback]: [string, () => Promise<void>]): Promise<void> => {
             try {
                 await callback();
             } catch (error) {
@@ -84,7 +93,17 @@ export class ShutdownManager {
                 this.hasError = true;
             }
             this.modules.delete(moduleName);
-        });
+            this.finalizers.delete(moduleName);
+        };
+        await Promise.all(ordinary.map(run));
+        // A producer can lazily instantiate the registry during ordinary cleanup.
+        const final = Array.from(this.modules).filter(([name]) => this.finalizers.has(name));
+        await Promise.all(final.map(run));
+    }
+
+    private shutdown(): void {
+        this.processStatus = 'stopping';
+        const callbacks = this.runCallbacks();
 
         const timeoutTimer = setTimeout(async () => {
             try {
@@ -95,7 +114,7 @@ export class ShutdownManager {
             }
         }, shutdownTimeout);
 
-        Promise.all(promises).then(async () => {
+        callbacks.then(async () => {
             try {
                 clearTimeout(timeoutTimer);
                 logger.info('Shutdown complete.');

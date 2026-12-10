@@ -67,7 +67,7 @@ async function newTrial(trialDispatcher: TrialDispatcher): Promise<TrialDetail> 
     return trialDetail;
 }
 
-function newGpuInfo(gpuCount: Number = 2, nodeId: string | undefined = undefined): any {
+function newGpuInfo(gpuCount: number = 2, nodeId: string | undefined = undefined): any {
     let gpuInfos = [];
     for (let index = 0; index < gpuCount; index++) {
         gpuInfos.push({

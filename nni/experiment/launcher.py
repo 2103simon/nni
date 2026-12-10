@@ -20,6 +20,7 @@ from typing_extensions import Literal
 from .config import ExperimentConfig
 from . import rest
 from ..tools.nnictl.config_utils import Experiments, Config
+from ..tools.nnictl._launcher_cleanup import _cleanup_failed_launch
 from ..tools.nnictl.nnictl_utils import update_experiment
 
 if TYPE_CHECKING:
@@ -139,16 +140,18 @@ def start_experiment(
         _logger.info('Setting up...')
         rest.post(port, '/experiment', config.json(), url_prefix)
 
-    except Exception as e:
-        _logger.error('Create experiment failed: %s', e)
+    except BaseException as e:
         if proc is not None:
-            with contextlib.suppress(Exception):
-                proc.kill()
+            _cleanup_failed_launch(proc, e)
 
-        log = Path(nni_manager_args.experiments_directory, nni_manager_args.experiment_id, 'log', 'nnictl_stderr.log')
-        if log.exists():
-            _logger.warning('NNI manager stderr:')
-            _logger.warning(log.read_text())
+        try:
+            _logger.error('Create experiment failed: %s', e)
+            log = Path(nni_manager_args.experiments_directory, nni_manager_args.experiment_id, 'log', 'nnictl_stderr.log')
+            if log.exists():
+                _logger.warning('NNI manager stderr:')
+                _logger.warning(log.read_text())
+        except BaseException as diagnostic_error:
+            e.add_note(f'Failed to report NNI manager startup error: {diagnostic_error!r}')
 
         raise
 

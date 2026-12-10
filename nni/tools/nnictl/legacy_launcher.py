@@ -16,6 +16,7 @@ from .launcher_utils import validate_all_content
 from .rest_utils import rest_put, rest_post, check_rest_server, check_response
 from .url_utils import cluster_metadata_url, experiment_url, get_local_urls, set_prefix_url
 from .config_utils import Config, Experiments
+from ._launcher_cleanup import _cleanup_failed_launch
 from .common_utils import get_yml_content, get_json_content, print_error, print_normal, detect_port
 
 from .constants import NNI_HOME_DIR, ERROR_INFO, REST_TIME_OUT, EXPERIMENT_SUCCESS_INFO, LOG_HEADER
@@ -69,6 +70,7 @@ def start_rest_server(port, platform, mode, experiment_id, foreground=False, log
     cmds = [node_command, '--max-old-space-size=4096', entry_file, '--port', str(port), '--mode', platform, \
             '--experiment-id', experiment_id]
     cmds += ['--action', mode]
+    cmds += ['--python-interpreter', sys.executable]
     if log_dir is not None:
         cmds += ['--experiments-directory', log_dir]
     if log_level is not None:
@@ -388,10 +390,14 @@ def launch_experiment(args, experiment_config, mode, experiment_id, config_versi
     rest_process, start_time = start_rest_server(args.port, platform, \
                                                  mode, experiment_id, foreground, log_dir, log_level, args.url_prefix)
     # save experiment information
-    Experiments().add_experiment(experiment_id, args.port, start_time,
-                                 platform,
-                                 experiment_config.get('experimentName', 'N/A')
-                                 , pid=rest_process.pid, logDir=log_dir, prefixUrl=args.url_prefix)
+    try:
+        Experiments().add_experiment(experiment_id, args.port, start_time,
+                                     platform,
+                                     experiment_config.get('experimentName', 'N/A'),
+                                     pid=rest_process.pid, logDir=log_dir, prefixUrl=args.url_prefix)
+    except BaseException as error:
+        _cleanup_failed_launch(rest_process, error)
+        raise
     # Deal with annotation
     if experiment_config.get('useAnnotation'):
         print_error('You are using annotation to specify search space. This is not supported since NNI v3.0.')

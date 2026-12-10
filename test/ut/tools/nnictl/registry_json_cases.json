@@ -1,0 +1,362 @@
+{
+  "valid": [
+    {
+      "id": "empty_mapping",
+      "text": "{}"
+    },
+    {
+      "id": "ordinary_record",
+      "text": "{\n    \"id1\": {\n        \"id\": \"id1\",\n        \"port\": 8080,\n        \"status\": \"RUNNING\",\n        \"pid\": 321\n    }\n}"
+    },
+    {
+      "id": "nas_sentinel",
+      "text": "{\n    \"nas\": {\n        \"id\": \"nas\",\n        \"port\": \"N/A\",\n        \"platform\": \"N/A\",\n        \"endTime\": \"N/A\",\n        \"pid\": null,\n        \"tag\": [\n            \"retiarii\"\n        ],\n        \"status\": \"RUNNING\"\n    }\n}"
+    },
+    {
+      "id": "legacy_list",
+      "text": "{\n    \"old\": [\n        \"legacy\",\n        null,\n        42\n    ],\n    \"new\": {\n        \"status\": \"STOPPED\"\n    }\n}"
+    },
+    {
+      "id": "unknown_nested_fields",
+      "text": "{\n    \"e\": {\n        \"unknown\": {\n            \"nested\": [\n                true,\n                false,\n                null,\n                {\n                    \"x\": \"y\"\n                }\n            ]\n        },\n        \"extra\": []\n    }\n}"
+    },
+    {
+      "id": "unicode",
+      "text": "{\n    \"é😀\": {\n        \"名称\": \"汉字 / é / 😀\"\n    }\n}"
+    },
+    {
+      "id": "escaping",
+      "text": "{\n    \"e\": {\n        \"text\": \"\\\"\\\\\\n\\t / // # { } [ ]\",\n        \"key:with,delimiters\": \"v\"\n    }\n}"
+    },
+    {
+      "id": "safe_integer_bounds",
+      "text": "{\n    \"e\": [\n        0,\n        -9007199254740991,\n        9007199254740991\n    ]\n}"
+    },
+    {
+      "id": "ordinary_fractions",
+      "text": "{\n    \"e\": [\n        0.1,\n        -1.25,\n        1e-7,\n        1.23456789012345\n    ]\n}"
+    },
+    {
+      "id": "numeric_looking_keys",
+      "text": "{\n    \"1\": {\n        \"2\": 2,\n        \"10\": 10\n    },\n    \"2\": {\n        \"01\": \"leading\"\n    }\n}"
+    },
+    {
+      "id": "escaped_unicode_pair",
+      "text": "{\"\\ud83d\\ude00\":\"\\ud83d\\ude00\"}"
+    },
+    {
+      "id": "distinct_normalization",
+      "text": "{\"é\":1,\"é\":2}"
+    },
+    {
+      "id": "scope_local_duplicates",
+      "text": "{\"a\":{\"x\":1},\"b\":[{\"x\":2},{\"x\":3}]}"
+    },
+    {
+      "id": "opaque_delimiters",
+      "text": "{\"e\":\"{\\\"x\\\":1,\\\"x\\\":2} -0 1e400\", \"\\\\\":\"\\\"\"}"
+    },
+    {
+      "id": "unknown_dunder_keys",
+      "text": "{\"__custom__\":{\"__enum_instance_type__\":\"ordinary\",\"__args__\":[],\"__kwargs__\":{}},\"toString\":\"value\",\"toJSON\":\"text\"}"
+    },
+    {
+      "id": "marker_values_only",
+      "text": "{\"e\":[\"__symbol__\",\"__proto__\",\"constructor\"]}"
+    },
+    {
+      "id": "decimal_equivalent_spelling",
+      "text": "{\"e\":[0.1000,1.00e+0,100e-2,1.23450e-7,0e-400,9007199254740991.0]}"
+    },
+    {
+      "id": "subnormal_shortest",
+      "text": "{\"e\":[5e-324,-5e-324,1e-323,2.2250738585072014e-308]}"
+    },
+    {
+      "id": "normal_decimal_boundary",
+      "text": "{\"e\":[0.000001,1e-7,0.9999999999999999,4503599627370495.5]}"
+    },
+    {
+      "id": "long_exponent_leading_zero",
+      "text": "{\"e\":1e+0000000000000000000000}"
+    },
+    {
+      "id": "literal_replacement_character",
+      "text": "{\"e\":\"�\"}"
+    },
+    {
+      "id": "literal_unicode_line_separators",
+      "text": "{\"e\":\"  \"}"
+    },
+    {
+      "id": "non_ascii_space_in_string",
+      "text": "{\"e\":\" \"}"
+    },
+    {
+      "id": "crlf_whitespace",
+      "text": "{\r\n\t\"e\": true \r\n}"
+    }
+  ],
+  "invalid": [
+    {
+      "id": "empty_existing",
+      "text": ""
+    },
+    {
+      "id": "whitespace_only",
+      "text": " \t\r\n"
+    },
+    {
+      "id": "nonobject_array",
+      "text": "[]"
+    },
+    {
+      "id": "nonobject_null",
+      "text": "null"
+    },
+    {
+      "id": "nonobject_scalar",
+      "text": "1"
+    },
+    {
+      "id": "nonobject_string",
+      "text": "\"abc\""
+    },
+    {
+      "id": "malformed",
+      "text": "{\"e\":}"
+    },
+    {
+      "id": "trailing_comma",
+      "text": "{\"e\":1,}"
+    },
+    {
+      "id": "two_roots",
+      "text": "{}{}"
+    },
+    {
+      "id": "comment",
+      "text": "{\"e\":1 // comment\n}"
+    },
+    {
+      "id": "utf8_bom",
+      "text": "﻿{}"
+    },
+    {
+      "id": "duplicate_root",
+      "text": "{\"e\":1,\"e\":2}"
+    },
+    {
+      "id": "duplicate_escaped_nested",
+      "text": "{\"e\":{\"x\":1,\"\\u0078\":2}}"
+    },
+    {
+      "id": "duplicate_array_object",
+      "text": "{\"e\":[{\"x\":1,\"x\":2}]}"
+    },
+    {
+      "id": "duplicate_unicode_pair",
+      "text": "{\"😀\":1,\"\\ud83d\\ude00\":2}"
+    },
+    {
+      "id": "duplicate_overwritten_unsafe",
+      "text": "{\"e\":1e400,\"e\":0}"
+    },
+    {
+      "id": "duplicate_overwritten_object",
+      "text": "{\"e\":{\"__symbol__\":null},\"e\":0}"
+    },
+    {
+      "id": "nan",
+      "text": "{\"e\":NaN}"
+    },
+    {
+      "id": "infinity",
+      "text": "{\"e\":Infinity}"
+    },
+    {
+      "id": "negative_infinity",
+      "text": "{\"e\":-Infinity}"
+    },
+    {
+      "id": "overflow",
+      "text": "{\"e\":1e400}"
+    },
+    {
+      "id": "underflow",
+      "text": "{\"e\":1e-400}"
+    },
+    {
+      "id": "subnormal_precision_loss",
+      "text": "{\"e\":4e-324}"
+    },
+    {
+      "id": "unsafe_integer",
+      "text": "{\"e\":9007199254740993}"
+    },
+    {
+      "id": "unsafe_exact_integer",
+      "text": "{\"e\":9007199254740992}"
+    },
+    {
+      "id": "negative_unsafe_integer",
+      "text": "{\"e\":-9007199254740992}"
+    },
+    {
+      "id": "unsafe_integer_exponent",
+      "text": "{\"e\":9.007199254740992e15}"
+    },
+    {
+      "id": "rounded_integer",
+      "text": "{\"e\":1.00000000000000001}"
+    },
+    {
+      "id": "lossy_fraction",
+      "text": "{\"e\":0.10000000000000001}"
+    },
+    {
+      "id": "negative_zero",
+      "text": "{\"e\":-0}"
+    },
+    {
+      "id": "negative_zero_fraction",
+      "text": "{\"e\":-0.00e2}"
+    },
+    {
+      "id": "negative_underflow",
+      "text": "{\"e\":-1e-400}"
+    },
+    {
+      "id": "lone_surrogate",
+      "text": "{\"e\":\"\\ud800\"}"
+    },
+    {
+      "id": "lone_low_surrogate",
+      "text": "{\"e\":\"\\udc00\"}"
+    },
+    {
+      "id": "lone_surrogate_key",
+      "text": "{\"\\ud800\":null}"
+    },
+    {
+      "id": "escaped_marker",
+      "text": "{\"e\":{\"\\u005f_symbol__\":null}}"
+    },
+    {
+      "id": "root_reserved_marker",
+      "text": "{\"__symbol__\":null}"
+    },
+    {
+      "id": "non_ascii_whitespace",
+      "text": "{ \"e\":1}"
+    },
+    {
+      "id": "invalid_escape",
+      "text": "{\"e\":\"\\x00\"}"
+    },
+    {
+      "id": "invalid_utf8",
+      "hex": "7b2265223a22ff227d"
+    },
+    {
+      "id": "encoded_surrogate_utf8",
+      "hex": "7b2265223a22eda080227d"
+    },
+    {
+      "id": "truncated_utf8",
+      "hex": "7b2265223a22e282227d"
+    },
+    {
+      "id": "reserved___pathlib__",
+      "text": "{\"e\":[{\"nested\":{\"__pathlib__\":null}}]}"
+    },
+    {
+      "id": "reserved___pandas_dataframe__",
+      "text": "{\"e\":[{\"nested\":{\"__pandas_dataframe__\":null}}]}"
+    },
+    {
+      "id": "reserved___pandas_series__",
+      "text": "{\"e\":[{\"nested\":{\"__pandas_series__\":null}}]}"
+    },
+    {
+      "id": "reserved___ndarray__",
+      "text": "{\"e\":[{\"nested\":{\"__ndarray__\":null}}]}"
+    },
+    {
+      "id": "reserved___enum__",
+      "text": "{\"e\":[{\"nested\":{\"__enum__\":null}}]}"
+    },
+    {
+      "id": "reserved___date__",
+      "text": "{\"e\":[{\"nested\":{\"__date__\":null}}]}"
+    },
+    {
+      "id": "reserved___time__",
+      "text": "{\"e\":[{\"nested\":{\"__time__\":null}}]}"
+    },
+    {
+      "id": "reserved___datetime__",
+      "text": "{\"e\":[{\"nested\":{\"__datetime__\":null}}]}"
+    },
+    {
+      "id": "reserved___timedelta__",
+      "text": "{\"e\":[{\"nested\":{\"__timedelta__\":null}}]}"
+    },
+    {
+      "id": "reserved___complex__",
+      "text": "{\"e\":[{\"nested\":{\"__complex__\":null}}]}"
+    },
+    {
+      "id": "reserved___set__",
+      "text": "{\"e\":[{\"nested\":{\"__set__\":null}}]}"
+    },
+    {
+      "id": "reserved___decimal__",
+      "text": "{\"e\":[{\"nested\":{\"__decimal__\":null}}]}"
+    },
+    {
+      "id": "reserved___fraction__",
+      "text": "{\"e\":[{\"nested\":{\"__fraction__\":null}}]}"
+    },
+    {
+      "id": "reserved___symbol__",
+      "text": "{\"e\":[{\"nested\":{\"__symbol__\":null}}]}"
+    },
+    {
+      "id": "reserved___instance_type__",
+      "text": "{\"e\":[{\"nested\":{\"__instance_type__\":null}}]}"
+    },
+    {
+      "id": "reserved___nni_type__",
+      "text": "{\"e\":[{\"nested\":{\"__nni_type__\":null}}]}"
+    },
+    {
+      "id": "reserved___nni_obj__",
+      "text": "{\"e\":[{\"nested\":{\"__nni_obj__\":null}}]}"
+    },
+    {
+      "id": "reserved___bytes_b64__",
+      "text": "{\"e\":[{\"nested\":{\"__bytes_b64__\":null}}]}"
+    },
+    {
+      "id": "reserved___bytes_utf8__",
+      "text": "{\"e\":[{\"nested\":{\"__bytes_utf8__\":null}}]}"
+    },
+    {
+      "id": "reserved___slice__",
+      "text": "{\"e\":[{\"nested\":{\"__slice__\":null}}]}"
+    },
+    {
+      "id": "reserved___proto__",
+      "text": "{\"e\":[{\"nested\":{\"__proto__\":null}}]}"
+    },
+    {
+      "id": "reserved_constructor",
+      "text": "{\"e\":[{\"nested\":{\"constructor\":null}}]}"
+    },
+    {
+      "id": "reserved_prototype",
+      "text": "{\"e\":[{\"nested\":{\"prototype\":null}}]}"
+    }
+  ]
+}
