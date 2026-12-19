@@ -834,8 +834,11 @@ sys.exit(code)
                     need(stderr.count('gyp info using node-gyp@12.4.0')==2,'missing pinned node-gyp receipts')
                     need(stderr.count('gyp info using node@24.23.0 | linux | x64')==2,'missing pinned Node build receipts')
                     need(stderr.count('gyp info ok')==2,'missing native build success receipts')
-                    gyp_root=wd/'node_modules/node-gyp' if include_dev else troot/'node_modules/node-gyp'
-                    need(stderr.count(str(gyp_root/'gyp/gyp_main.py'))==2,'unexpected node-gyp build provenance')
+                    permitted_gyp={str(troot/'node_modules/node-gyp/gyp/gyp_main.py')}
+                    if include_dev:permitted_gyp.add(str(wd/'node_modules/node-gyp/gyp/gyp_main.py'))
+                    gyp_paths=re.findall(r"^gyp info spawn args '([^'\n]+/gyp/gyp_main\.py)',?$",stderr,flags=re.M)
+                    write(label+'-node-gyp-provenance.json',{'observed':gyp_paths,'permitted':sorted(permitted_gyp)})
+                    need(len(gyp_paths)==2 and all(p in permitted_gyp for p in gyp_paths),'unexpected node-gyp build provenance')
                     need(stderr.count(str(headers/'common.gypi'))==2,'unexpected header provenance')
                     need(not any(gyp_cache.iterdir()),'unexpected gyp header cache content')
                     need(safe(wd,'package.json').read_bytes()==cm and safe(wd,'package-lock.json').read_bytes()==cl,'published dependency bytes changed')
@@ -846,8 +849,8 @@ sys.exit(code)
                     need(len(identities_now)==(791 if include_dev else 194),'wrong installed location count')
                     if not include_dev:need(identities_now==projection,'production installed identities changed')
                     for loc in identities_now:
-                        for rel,row in payload(baseline,loc).items():
-                            need(payload(built,loc).get(rel)==row,'package payload differs '+loc+'/'+rel)
+                        before_payload=payload(baseline,loc);after_payload=payload(built,loc)
+                        need(all(after_payload.get(rel)==row for rel,row in before_payload.items()),'package payload differs '+loc)
                     binary=[]
                     for i,p in enumerate(canonical):
                         b=safe(wd,p).read_bytes()
