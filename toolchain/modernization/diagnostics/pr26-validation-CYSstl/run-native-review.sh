@@ -5,7 +5,7 @@ umask 077
 repo="$HOME/code/nni"
 root="$HOME/code/nni-build/toolchain/modernization/diagnostics/pr26-validation-CYSstl"
 name="f04-17f-step-d1b3a-native-review.sh"
-digest=002d7c81a76b5618d7b2d7737253eb8d53867adce01b5b4ed0e271f764f3844f
+digest=151bad72940ebe99dee39856cadec376c64c5320c83686be8fb54fe2c291a080
 topic=cae8a74487d94c5ec8830bbef5c37c3ba538a78c
 commit=${1:?supply pinned transport commit}
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
