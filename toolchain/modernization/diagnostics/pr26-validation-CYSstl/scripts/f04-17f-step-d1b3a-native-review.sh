@@ -638,7 +638,7 @@ def run_graph():
             write('applicable-hooks.json',hooks)
             # Archive the exact installed scripts, build definitions, package metadata,
             # licences, native source files and gyp entrypoint; no package code executed.
-            required=['node_modules/cpu-features/package.json','node_modules/cpu-features/LICENSE','node_modules/cpu-features/buildcheck.js','node_modules/cpu-features/binding.gyp','node_modules/ssh2/package.json','node_modules/ssh2/LICENSE','node_modules/ssh2/install.js','node_modules/ssh2/lib/protocol/crypto/binding.gyp','node_modules/node-gyp/package.json','node_modules/node-gyp/LICENSE','node_modules/node-gyp/bin/node-gyp.js','node_modules/nan/package.json','node_modules/nan/LICENSE']
+            required=['node_modules/cpu-features/package.json','node_modules/cpu-features/LICENSE','node_modules/cpu-features/buildcheck.js','node_modules/cpu-features/binding.gyp','node_modules/ssh2/package.json','node_modules/ssh2/LICENSE','node_modules/ssh2/install.js','node_modules/ssh2/lib/protocol/crypto/binding.gyp','node_modules/node-gyp/package.json','node_modules/node-gyp/LICENSE','node_modules/node-gyp/bin/node-gyp.js','node_modules/nan/package.json','node_modules/nan/LICENSE.md']
             for loc in ('node_modules/cpu-features','node_modules/ssh2','node_modules/node-gyp','node_modules/nan'):
                 row=cg[loc];obj=json_strict(safe(fresh,loc+'/package.json').read_bytes())
                 need(obj['version']==row['version'],'native package version mismatch')
