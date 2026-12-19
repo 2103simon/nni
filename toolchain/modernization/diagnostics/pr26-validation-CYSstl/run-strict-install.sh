@@ -5,7 +5,7 @@ umask 077
 repo="$HOME/code/nni"
 root="$HOME/code/nni-build/toolchain/modernization/diagnostics/pr26-validation-CYSstl"
 name="f04-17f-step-d1b3g-strict-install.sh"
-blob=368a1db4ee9758adf5ee5fcc17d6a07913796dfb
+blob=4ece945b69ebbe46a6a8dafa770089a3747dd983
 topic=14cd5dcfcf99f6dbb2dda596925e0245056425a8
 commit=${1:?supply pinned transport commit}
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
