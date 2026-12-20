@@ -31,13 +31,48 @@ function identity(url: URL): string {
  * before creation and await cleanup. Raw request errors must be classified
  * by the owned exchange consumer. Optional paired client credentials are
  * confined to destination TLS; never copied to proxy TLS or CONNECT headers.
- * No insecure TLS exception, retry interceptor or direct fallback.
+ * The generic entry point always verifies TLS; no retry or direct fallback.
  */
 export function createProxyHttpsExchange(
     origin: string,
     proxyUrl: string,
     trust: ProxyHttpsTrust,
     budget: HttpOperationBudget
+): ProxyHttpsExchange {
+    return createExchange(origin, proxyUrl, trust, budget, true);
+}
+
+/** Explicit, configuration-bound Kubernetes API exception. Never use for OIDC, Azure or proxy TLS. */
+export function createKubernetesApiProxyHttpsFactory(
+    origin: string,
+    proxyUrl: string,
+    trust: ProxyHttpsTrust,
+    skipTLSVerify: boolean | undefined,
+    warn: (message: string) => void
+): (budget: HttpOperationBudget) => ProxyHttpsExchange {
+    const route = selectHttpsProxy(origin, proxyUrl, {});
+    if (route.kind !== 'proxy' || (skipTLSVerify !== undefined && typeof skipTLSVerify !== 'boolean')) {
+        throw new HttpBudgetError('invalid');
+    }
+    const target = new URL(origin).origin;
+    const snapshot = Object.freeze({ ...trust });
+    const verify = skipTLSVerify !== true;
+    if (!verify) {
+        if (typeof warn !== 'function') {
+            throw new HttpBudgetError('invalid');
+        }
+        warn('Kubernetes API TLS certificate verification explicitly disabled');
+    }
+    return (budget: HttpOperationBudget): ProxyHttpsExchange =>
+        createExchange(target, route.proxyUrl, snapshot, budget, verify);
+}
+
+function createExchange(
+    origin: string,
+    proxyUrl: string,
+    trust: ProxyHttpsTrust,
+    budget: HttpOperationBudget,
+    verifyTarget: boolean
 ): ProxyHttpsExchange {
     const route = selectHttpsProxy(origin, proxyUrl, {});
     if (route.kind !== 'proxy') {
@@ -81,7 +116,7 @@ export function createProxyHttpsExchange(
             clientFactory: (url: URL, options: object): Client =>
                 new Client(url, { ...options, pipelining: 0, headersTimeout, bodyTimeout }),
             requestTls: {
-                rejectUnauthorized: true,
+                rejectUnauthorized: verifyTarget,
                 allowH2: false,
                 maxCachedSessions: 0,
                 ca: targetCa,

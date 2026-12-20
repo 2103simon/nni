@@ -17,7 +17,7 @@ import { BoundedJsonBody } from '../../common/httpBoundedJson';
 import { HttpOperationBudget } from '../../common/httpOperationBudget';
 import { ownedJsonExchangeGet } from '../../common/httpOwnedJsonGet';
 import { TransportResourceGate } from '../../common/httpResourceGate';
-import { createProxyHttpsExchange, ProxyHttpsTrust } from '../../common/httpProxyHttps';
+import { createKubernetesApiProxyHttpsFactory, createProxyHttpsExchange, ProxyHttpsTrust } from '../../common/httpProxyHttps';
 
 const authorization = 'Basic ' + Buffer.from('fixture:synthetic-secret').toString('base64');
 
@@ -487,5 +487,126 @@ describe('HTTP destination mutual TLS through CONNECT', () => {
                 budget.close();
             }
         }, 'normal', undefined, true);
+    });
+});
+
+async function scopedAttempt(
+    factory: ReturnType<typeof createKubernetesApiProxyHttpsFactory>, success: boolean
+): Promise<void> {
+    const gate = resources();
+    const budget = new HttpOperationBudget(2000);
+    try {
+        const pending = ownedJsonExchangeGet(gate, budget, () => factory(budget), '/resource', 32, 1000);
+        if (success) {
+            assert.deepEqual(await pending, { statusCode: 200, value: { ok: true } });
+        } else {
+            await assert.rejects(pending, { primary: 'operation-failed', failedOwners: 0 });
+        }
+        empty(gate);
+    } finally {
+        budget.close();
+    }
+}
+
+describe('HTTP scoped Kubernetes API TLS through CONNECT', () => {
+    it('requires verified destination TLS by default', async () => {
+        await fixture(true, false, false, async f => {
+            const warnings: string[] = [];
+            const trust = { targetCa: f.targetCa, proxyCa: f.proxyCa };
+            const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, trust, undefined, m => warnings.push(m));
+            await scopedAttempt(factory, true);
+            const rejected = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, { ...trust, targetCa: f.proxyCa }, false,
+                m => warnings.push(m));
+            await scopedAttempt(rejected, false);
+            assert.deepEqual(warnings, []);
+            assert.deepEqual(f.connectHeaders(), [authorization, authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+        });
+    });
+
+    it('allows an explicit wrong-identity target exception only for its bound factory', async () => {
+        await fixture(true, false, true, async f => {
+            const warnings: string[] = [];
+            const trust = { targetCa: f.targetCa, proxyCa: f.proxyCa };
+            const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, trust, true, m => warnings.push(m));
+            await scopedAttempt(factory, true);
+            await scopedAttempt(factory, true);
+            await mutualAttempt(f, trust, false);
+            assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+            assert.deepEqual(f.connectHeaders(), [authorization, authorization, authorization]);
+            assert.deepEqual(f.targets(), [undefined, undefined]);
+        });
+    });
+
+    it('does not waive HTTPS proxy trust or fall back to the destination', async () => {
+        await fixture(true, false, false, async f => {
+            const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy,
+                { targetCa: f.targetCa, proxyCa: f.targetCa }, true, () => {});
+            await scopedAttempt(factory, false);
+            assert.deepEqual(f.connectHeaders(), []);
+            assert.deepEqual(f.targets(), []);
+        });
+    });
+
+    it('preserves destination mutual TLS and withholds its credentials from the proxy', async () => {
+        await fixture(true, false, false, async f => {
+            const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, {
+                targetCa: f.proxyCa, proxyCa: f.proxyCa,
+                targetClientCertificate: f.clientCertificate, targetClientKey: f.clientKey
+            }, true, () => {});
+            await scopedAttempt(factory, true);
+            assert.deepEqual(f.targetIdentities(), ['fixture-client']);
+            assert.deepEqual(f.proxyIdentities(), ['']);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+        }, 'normal', undefined, true);
+    });
+
+    it('snapshots trust and keeps independent verified factories isolated', async () => {
+        await fixture(true, false, false, async f => {
+            const trust = { targetCa: f.proxyCa, proxyCa: f.proxyCa };
+            const exception = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, trust, true, () => {});
+            const verified = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, trust, false, () => {});
+            trust.proxyCa = f.targetCa;
+            await scopedAttempt(exception, true);
+            await scopedAttempt(verified, false);
+            assert.deepEqual(f.connectHeaders(), [authorization, authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+        });
+    });
+
+    it('rejects nonboolean opt-in and invalid configuration before warning', async () => {
+        await fixture(false, false, false, async f => {
+            const warnings: string[] = [];
+            for (const [origin, proxy, skip] of [
+                [f.origin, f.proxy, 'true' as unknown as boolean],
+                [f.origin + '/resource', f.proxy, true],
+                [f.origin, 'ftp://localhost:21', true]
+            ] as const) {
+                assert.throws(() => createKubernetesApiProxyHttpsFactory(origin, proxy, {}, skip, m => warnings.push(m)),
+                    { code: 'invalid' });
+            }
+            assert.deepEqual(warnings, []);
+            assert.deepEqual(f.connectHeaders(), []);
+            assert.deepEqual(f.targets(), []);
+        });
+    });
+
+    it('cancels a waiting CONNECT and releases ownership without direct fallback', async () => {
+        const caller = new AbortController();
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(2000, undefined, caller.signal);
+            const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, {}, true, () => {});
+            try {
+                await assert.rejects(ownedJsonExchangeGet(gate, budget, () => factory(budget), '/resource', 32, 1000),
+                    { primary: 'cancelled', failedOwners: 0 });
+                assert.deepEqual(f.connectHeaders(), [authorization]);
+                assert.deepEqual(f.targets(), []);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        }, 'normal', () => caller.abort('synthetic-secret'));
     });
 });
