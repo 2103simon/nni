@@ -906,3 +906,78 @@ describe('HTTP active scoped Kubernetes API phase integration', () => {
         }, (_req, res) => { res.write('{"ok":'); });
     });
 });
+
+
+async function sameOriginScopedIsolation(cancel: boolean): Promise<void> {
+    const caller = new AbortController();
+    const gate = new TransportResourceGate({ exchanges: 2, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+    let requests = 0;
+    let finishHealthy: (() => void) | undefined;
+    let stalledArrived = false;
+    await fixture('IP:127.0.0.1', async f => {
+        const warnings: string[] = [];
+        const factory = createKubernetesApiHttpsFactory(f.origin, {}, true, msg => warnings.push(msg));
+        const firstBudget = new HttpOperationBudget(3500, undefined, caller.signal);
+        const secondBudget = new HttpOperationBudget(3500);
+        let firstClient: Client | undefined;
+        let secondClient: Client | undefined;
+        const first = ownedPhasedKubernetesApiJsonGet(gate, firstBudget, (parent, phase) => {
+            firstClient = factory(parent, phase);
+            return firstClient;
+        }, '/stall', 32, 1000, { ...phaseLimits, headers: cancel ? 2500 : 500 });
+        const second = ownedPhasedKubernetesApiJsonGet(gate, secondBudget, (parent, phase) => {
+            secondClient = factory(parent, phase);
+            return secondClient;
+        }, '/healthy', 32, 1000, { ...phaseLimits, headers: 2500 });
+        const failed = assert.rejects(first, { primary: cancel ? 'cancelled' : 'headers-timeout', failedOwners: 0 });
+        void failed.catch(() => {});
+        void second.catch(() => {});
+        try {
+            await failed;
+            assert.equal(requests, 2);
+            assert.equal(stalledArrived, true);
+            assert.ok(firstClient && secondClient && finishHealthy);
+            assert.notEqual(firstClient, secondClient);
+            assert.equal(firstClient.destroyed, true);
+            assert.equal(pendingDirectHttpsSockets(firstClient), 0);
+            assert.equal(secondClient.destroyed, false);
+            assert.equal(pendingDirectHttpsSockets(secondClient), 1);
+            assert.equal(secondBudget.signal.aborted, false);
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+            assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+            finishHealthy();
+            assert.deepEqual(await second, { statusCode: 200, value: { ok: true } });
+            assert.equal(pendingDirectHttpsSockets(secondClient), 0);
+            assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+            phaseEmpty(gate);
+        } finally {
+            firstBudget.close();
+            secondBudget.close();
+            await Promise.allSettled([first, second, failed]);
+            await firstClient?.destroy();
+            await secondClient?.destroy();
+        }
+    }, (req, res) => {
+        requests++;
+        if (req.url === '/stall') {
+            stalledArrived = true;
+        } else if (req.url === '/healthy') {
+            finishHealthy = () => res.end('{"ok":true}');
+        } else {
+            res.writeHead(404).end();
+        }
+        if (cancel && stalledArrived && finishHealthy !== undefined) {
+            caller.abort('synthetic-secret');
+        }
+    });
+}
+
+describe('HTTP concurrent same-origin scoped direct phase isolation', () => {
+    it('isolates caller cancellation while another exchange on the same factory remains active', async () => {
+        await sameOriginScopedIsolation(true);
+    });
+
+    it('isolates headers timeout while another exchange on the same factory remains active', async () => {
+        await sameOriginScopedIsolation(false);
+    });
+});
