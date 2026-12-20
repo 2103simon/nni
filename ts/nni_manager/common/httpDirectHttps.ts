@@ -33,6 +33,10 @@ export function createDirectHttpsClient(
     trust: DirectHttpsTrust,
     budget: HttpOperationBudget
 ): Client {
+    return createHttpsClient(validatedOrigin(origin), trust, budget, true);
+}
+
+function validatedOrigin(origin: string): URL {
     let url: URL;
     try {
         url = new URL(origin);
@@ -40,8 +44,42 @@ export function createDirectHttpsClient(
         throw new HttpBudgetError('invalid');
     }
     if (url.protocol !== 'https:' || url.username || url.password ||
-        url.pathname !== '/' || url.search || url.hash ||
-        (trust.ca !== undefined && (typeof trust.ca !== 'string' || !trust.ca.trim()))) {
+        url.pathname !== '/' || url.search || url.hash) {
+        throw new HttpBudgetError('invalid');
+    }
+    return url;
+}
+
+/**
+ * Explicit Kubernetes API compatibility exception, bound to one configured
+ * HTTPS origin. Instantiate once per reviewed cluster configuration; the
+ * adapter must use only for its API requests, never OIDC, Azure or proxy TLS.
+ * No insecure fallback or mutable global option. The warning contains no
+ * origin, credentials or other configuration values.
+ */
+export function createKubernetesApiHttpsFactory(
+    origin: string,
+    trust: DirectHttpsTrust,
+    skipTLSVerify: boolean | undefined,
+    warn: (message: string) => void
+): (budget: HttpOperationBudget) => Client {
+    const url = validatedOrigin(origin);
+    if (skipTLSVerify !== undefined && typeof skipTLSVerify !== 'boolean') {
+        throw new HttpBudgetError('invalid');
+    }
+    const snapshot = Object.freeze({ ...trust });
+    const verify = skipTLSVerify !== true;
+    if (!verify) {
+        if (typeof warn !== 'function') {
+            throw new HttpBudgetError('invalid');
+        }
+        warn('Kubernetes API TLS certificate verification explicitly disabled');
+    }
+    return (budget: HttpOperationBudget): Client => createHttpsClient(url, snapshot, budget, verify);
+}
+
+function createHttpsClient(url: URL, trust: DirectHttpsTrust, budget: HttpOperationBudget, verify: boolean): Client {
+    if ((trust.ca !== undefined && (typeof trust.ca !== 'string' || !trust.ca.trim()))) {
         throw new HttpBudgetError('invalid');
     }
     const host = url.hostname.replace(/^\[(.+)\]$/, '$1');
@@ -70,7 +108,7 @@ export function createDirectHttpsClient(
         allowH2: false,
         maxCachedSessions: 0,
         timeout: budget.phaseTimeout(operationTimeouts.connect),
-        rejectUnauthorized: true,
+        rejectUnauthorized: verify,
         ca: trust.ca,
         cert: clientCertificate,
         key: clientKey,
