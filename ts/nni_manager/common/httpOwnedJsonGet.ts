@@ -30,6 +30,37 @@ export async function ownedJsonGet(
     byteLimit: number,
     teardownMs: number
 ): Promise<OwnedJsonResponse> {
+    return ownedJsonExchangeGet(gate, budget, () => {
+        const client = createClient();
+        return {
+            get: (requestPath: string): Promise<Dispatcher.ResponseData> =>
+                client.request({ path: requestPath, method: 'GET', idempotent: false, signal: budget.signal }),
+            close: (): Promise<void> => client.close(),
+            destroy: (): Promise<void> => client.destroy()
+        };
+    }, path, byteLimit, teardownMs);
+}
+
+export interface OwnedJsonExchange {
+    get(path: string): Promise<Dispatcher.ResponseData>;
+    close(): Promise<void>;
+    destroy(): Promise<void>;
+}
+
+/**
+ * The factory creates a dedicated origin-bound exchange after reservation and
+ * registration. It must bind the same operation budget and quiesce all work
+ * when closed or destroyed. No transport retry, redirect or decompression
+ * is authorized here. The caller must not share or reuse an exchange.
+ */
+export async function ownedJsonExchangeGet(
+    gate: TransportResourceGate,
+    budget: HttpOperationBudget,
+    createExchange: () => OwnedJsonExchange,
+    path: string,
+    byteLimit: number,
+    teardownMs: number
+): Promise<OwnedJsonResponse> {
     if (!Number.isSafeInteger(byteLimit) || byteLimit <= 0 ||
         byteLimit > decodedJsonLimits.kubernetesResponse ||
         !Number.isSafeInteger(teardownMs) || teardownMs <= 0 || teardownMs > 2147483647 ||
@@ -44,22 +75,22 @@ export async function ownedJsonGet(
                 budget.remainingMs();
                 throw error;
             });
-        let client: Client | undefined;
+        let exchange: OwnedJsonExchange | undefined;
         let body: Dispatcher.ResponseData['body'] | undefined;
         let accumulator: BoundedJsonBody | undefined;
         const owner = registry.register(lease, boundedResponseTeardown(
             (): Dispatcher.ResponseData['body'] | undefined => body,
             {
-                close: async (): Promise<void> => { await client?.close(); },
-                destroy: async (): Promise<void> => { await client?.destroy(); }
+                close: async (): Promise<void> => { await exchange?.close(); },
+                destroy: async (): Promise<void> => { await exchange?.destroy(); }
             }, teardownMs, true));
         try {
             budget.remainingMs();
-            client = createClient();
+            exchange = createExchange();
             accumulator = new BoundedJsonBody(byteLimit);
             budget.remainingMs();
             owner.dispatched();
-            const response = await client.request({ path, method: 'GET', idempotent: false, signal: budget.signal });
+            const response = await exchange.get(path);
             body = response.body;
             owner.headers();
             budget.remainingMs();
