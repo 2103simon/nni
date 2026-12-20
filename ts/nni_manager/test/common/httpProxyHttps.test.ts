@@ -10,6 +10,7 @@ import { AddressInfo, connect, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Duplex } from 'node:stream';
+import { TLSSocket } from 'node:tls';
 import { describe, it } from 'mocha';
 
 import { BoundedJsonBody } from '../../common/httpBoundedJson';
@@ -27,13 +28,20 @@ interface Fixture {
     proxyCa: string;
     connectHeaders: () => (string | undefined)[];
     targets: () => (string | undefined)[];
+    clientCertificate?: string;
+    clientKey?: string;
+    otherCertificate?: string;
+    otherKey?: string;
+    targetIdentities: () => string[];
+    proxyIdentities: () => string[];
 }
 
 async function fixture(
     secureProxy: boolean, rejectConnect: boolean, wrongTargetName: boolean,
     test: (fixture: Fixture) => Promise<void>,
     bodyMode: 'normal' | 'oversized' | 'stall' | 'encoding' = 'normal',
-    onConnect?: () => void
+    onConnect?: () => void,
+    mutual = false
 ): Promise<void> {
     const dir = mkdtempSync(join(tmpdir(), 'nni-proxy-connect-'));
     const sockets = new Set<Duplex>();
@@ -53,9 +61,20 @@ async function fixture(
         }
         const targetPair = pair('target', wrongTargetName ? 'DNS:localhost' : 'IP:127.0.0.1');
         const proxyPair = pair('proxy', 'DNS:localhost');
+        const clientPair = mutual ? pair('fixture-client', 'DNS:fixture-client') : undefined;
+        const otherPair = mutual ? pair('other-client', 'DNS:other-client') : undefined;
+        const targetIdentities: string[] = [];
+        const proxyIdentities: string[] = [];
         const targetHeaders: (string | undefined)[] = [];
         const proxyHeaders: (string | undefined)[] = [];
-        const target = createHttpsServer(targetPair, (req, res) => {
+        const target = createHttpsServer({
+            ...targetPair, requestCert: mutual, rejectUnauthorized: true, ca: clientPair?.cert
+        }, (req, res) => {
+            if (mutual) {
+                const socket = req.socket as TLSSocket;
+                assert.equal(socket.authorized, true);
+                targetIdentities.push(String(socket.getPeerCertificate().subject.CN));
+            }
             targetHeaders.push(req.headers['proxy-authorization']);
             assert.equal(req.method, 'GET');
             assert.equal(req.url, '/resource');
@@ -73,7 +92,15 @@ async function fixture(
         target.on('connection', (socket: Socket) => track(socket));
         await new Promise<void>(resolve => target.listen(0, '127.0.0.1', resolve));
         const port = (target.address() as AddressInfo).port;
-        const proxy = secureProxy ? createHttpsServer(proxyPair) : createHttpServer();
+        const proxy = secureProxy ? createHttpsServer({
+            ...proxyPair, requestCert: mutual, rejectUnauthorized: false, ca: clientPair?.cert
+        }) : createHttpServer();
+        if (secureProxy && mutual) {
+            proxy.on('secureConnection', (socket: TLSSocket) => {
+                proxyIdentities.push(socket.getPeerCertificate().subject?.CN ?
+                    String(socket.getPeerCertificate().subject.CN) : '');
+            });
+        }
         proxy.on('connection', (socket: Socket) => track(socket));
         proxy.on('connect', (req: IncomingMessage, downstream: Duplex, head: Buffer) => {
             track(downstream);
@@ -107,7 +134,10 @@ async function fixture(
                 proxy: (secureProxy ? 'https://fixture:synthetic-secret@localhost:' :
                     'http://fixture:synthetic-secret@127.0.0.1:') + proxyPort,
                 targetCa: targetPair.cert, proxyCa: proxyPair.cert,
-                connectHeaders: () => [...proxyHeaders], targets: () => [...targetHeaders]
+                connectHeaders: () => [...proxyHeaders], targets: () => [...targetHeaders],
+                clientCertificate: clientPair?.cert, clientKey: clientPair?.key,
+                otherCertificate: otherPair?.cert, otherKey: otherPair?.key,
+                targetIdentities: () => [...targetIdentities], proxyIdentities: () => [...proxyIdentities]
             });
         } finally {
             for (const socket of sockets) {
@@ -361,5 +391,101 @@ describe('HTTP owned proxy JSON GET', () => {
             budget.close();
         }
         empty(gate);
+    });
+});
+
+async function mutualAttempt(f: Fixture, trust: ProxyHttpsTrust, success: boolean): Promise<void> {
+    const gate = resources();
+    const budget = new HttpOperationBudget(2000);
+    try {
+        const pending = ownedJsonExchangeGet(gate, budget,
+            () => createProxyHttpsExchange(f.origin, f.proxy, trust, budget), '/resource', 32, 1000);
+        if (success) {
+            assert.deepEqual(await pending, { statusCode: 200, value: { ok: true } });
+        } else {
+            await assert.rejects(pending, { primary: 'operation-failed', failedOwners: 0 });
+        }
+        empty(gate);
+    } finally {
+        budget.close();
+    }
+}
+
+describe('HTTP destination mutual TLS through CONNECT', () => {
+    it('authenticates the destination through HTTP CONNECT with the paired client certificate', async () => {
+        await fixture(false, false, false, async f => {
+            await mutualAttempt(f, {
+                targetCa: f.targetCa, targetClientCertificate: f.clientCertificate, targetClientKey: f.clientKey
+            }, true);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+            assert.deepEqual(f.targetIdentities(), ['fixture-client']);
+        }, 'normal', undefined, true);
+    });
+
+    it('confines the destination client certificate to destination TLS even if the HTTPS proxy requests one', async () => {
+        await fixture(true, false, false, async f => {
+            await mutualAttempt(f, {
+                targetCa: f.targetCa, proxyCa: f.proxyCa,
+                targetClientCertificate: f.clientCertificate, targetClientKey: f.clientKey
+            }, true);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+            assert.deepEqual(f.targetIdentities(), ['fixture-client']);
+            assert.deepEqual(f.proxyIdentities(), ['']);
+        }, 'normal', undefined, true);
+    });
+
+    it('rejects a missing destination client certificate without HTTP dispatch', async () => {
+        await fixture(false, false, false, async f => {
+            await mutualAttempt(f, { targetCa: f.targetCa }, false);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), []);
+        }, 'normal', undefined, true);
+    });
+
+    it('rejects an untrusted destination client certificate without HTTP dispatch', async () => {
+        await fixture(false, false, false, async f => {
+            await mutualAttempt(f, {
+                targetCa: f.targetCa, targetClientCertificate: f.otherCertificate, targetClientKey: f.otherKey
+            }, false);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), []);
+        }, 'normal', undefined, true);
+    });
+
+    it('does not waive destination trust when valid client credentials are supplied', async () => {
+        await fixture(true, false, false, async f => {
+            await mutualAttempt(f, {
+                targetCa: f.proxyCa, proxyCa: f.proxyCa,
+                targetClientCertificate: f.clientCertificate, targetClientKey: f.clientKey
+            }, false);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), []);
+            assert.deepEqual(f.proxyIdentities(), ['']);
+        }, 'normal', undefined, true);
+    });
+
+    it('rejects mismatched and malformed client credential pairs before proxy construction', async () => {
+        await fixture(false, false, false, async f => {
+            const budget = new HttpOperationBudget(2000);
+            try {
+                for (const trust of [
+                    { targetClientCertificate: f.clientCertificate, targetClientKey: f.otherKey },
+                    { targetClientCertificate: 'synthetic-secret' },
+                    { targetClientKey: 'synthetic-secret' },
+                    { targetClientCertificate: 'synthetic-secret', targetClientKey: 'synthetic-secret' },
+                    { targetClientCertificate: '', targetClientKey: '' }
+                ]) {
+                    assert.throws(() => createProxyHttpsExchange(f.origin, f.proxy, trust, budget),
+                        (error: unknown) => error instanceof Error && (error as { code?: string }).code === 'invalid' &&
+                            !error.message.includes('synthetic-secret') && error.cause === undefined);
+                }
+                assert.deepEqual(f.connectHeaders(), []);
+                assert.deepEqual(f.targets(), []);
+            } finally {
+                budget.close();
+            }
+        }, 'normal', undefined, true);
     });
 });

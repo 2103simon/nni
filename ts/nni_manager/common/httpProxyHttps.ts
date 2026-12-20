@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { checkServerIdentity, PeerCertificate } from 'node:tls';
+import { checkServerIdentity, createSecureContext, PeerCertificate } from 'node:tls';
 import { Client, Dispatcher, ProxyAgent } from 'undici';
 
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
@@ -10,6 +10,8 @@ import { selectHttpsProxy } from './httpProxySelection';
 export interface ProxyHttpsTrust {
     readonly targetCa?: string;
     readonly proxyCa?: string;
+    readonly targetClientCertificate?: string;
+    readonly targetClientKey?: string;
 }
 
 export interface ProxyHttpsExchange {
@@ -27,8 +29,9 @@ function identity(url: URL): string {
  * and expose neither arbitrary dispatch nor caller proxy headers. Proxy and
  * destination trust are independent. The consumer must own the dispatcher
  * before creation and await cleanup. Raw request errors must be classified
- * by that consumer; this is not yet the owned JSON or SDK adapter.
- * No insecure TLS exception, mTLS, retry interceptor or direct fallback.
+ * by the owned exchange consumer. Optional paired client credentials are
+ * confined to destination TLS; never copied to proxy TLS or CONNECT headers.
+ * No insecure TLS exception, retry interceptor or direct fallback.
  */
 export function createProxyHttpsExchange(
     origin: string,
@@ -46,6 +49,20 @@ export function createProxyHttpsExchange(
     if ([targetCa, proxyCa].some(ca => ca !== undefined && (typeof ca !== 'string' || !ca.trim())) ||
         (proxy.protocol !== 'https:' && proxyCa !== undefined)) {
         throw new HttpBudgetError('invalid');
+    }
+    const { targetClientCertificate, targetClientKey } = trust;
+    if ((targetClientCertificate === undefined) !== (targetClientKey === undefined) ||
+        (targetClientCertificate !== undefined &&
+            (typeof targetClientCertificate !== 'string' || !targetClientCertificate.trim())) ||
+        (targetClientKey !== undefined && (typeof targetClientKey !== 'string' || !targetClientKey.trim()))) {
+        throw new HttpBudgetError('invalid');
+    }
+    if (targetClientCertificate !== undefined && targetClientKey !== undefined) {
+        try {
+            createSecureContext({ cert: targetClientCertificate, key: targetClientKey });
+        } catch {
+            throw new HttpBudgetError('invalid');
+        }
     }
     const connectTimeout = budget.phaseTimeout(operationTimeouts.connect);
     const headersTimeout = budget.phaseTimeout(operationTimeouts.headers);
@@ -68,6 +85,8 @@ export function createProxyHttpsExchange(
                 allowH2: false,
                 maxCachedSessions: 0,
                 ca: targetCa,
+                cert: targetClientCertificate,
+                key: targetClientKey,
                 checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
                     checkServerIdentity(identity(target), certificate)
             },
