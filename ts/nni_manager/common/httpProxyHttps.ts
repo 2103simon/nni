@@ -1,0 +1,100 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT license.
+
+import { checkServerIdentity, PeerCertificate } from 'node:tls';
+import { Client, Dispatcher, ProxyAgent } from 'undici';
+
+import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
+import { selectHttpsProxy } from './httpProxySelection';
+
+export interface ProxyHttpsTrust {
+    readonly targetCa?: string;
+    readonly proxyCa?: string;
+}
+
+export interface ProxyHttpsExchange {
+    get(path: string): Promise<Dispatcher.ResponseData>;
+    close(): Promise<void>;
+    destroy(): Promise<void>;
+}
+
+function identity(url: URL): string {
+    return url.hostname.replace(/^\[(.+)\]$/, '$1');
+}
+
+/**
+ * One dedicated, verified HTTPS CONNECT exchange. Bind the origin at creation
+ * and expose neither arbitrary dispatch nor caller proxy headers. Proxy and
+ * destination trust are independent. The consumer must own the dispatcher
+ * before creation and await cleanup. Raw request errors must be classified
+ * by that consumer; this is not yet the owned JSON or SDK adapter.
+ * No insecure TLS exception, mTLS, retry interceptor or direct fallback.
+ */
+export function createProxyHttpsExchange(
+    origin: string,
+    proxyUrl: string,
+    trust: ProxyHttpsTrust,
+    budget: HttpOperationBudget
+): ProxyHttpsExchange {
+    const route = selectHttpsProxy(origin, proxyUrl, {});
+    if (route.kind !== 'proxy') {
+        throw new HttpBudgetError('invalid');
+    }
+    const target = new URL(origin);
+    const proxy = new URL(route.proxyUrl);
+    const { targetCa, proxyCa } = trust;
+    if ([targetCa, proxyCa].some(ca => ca !== undefined && (typeof ca !== 'string' || !ca.trim())) ||
+        (proxy.protocol !== 'https:' && proxyCa !== undefined)) {
+        throw new HttpBudgetError('invalid');
+    }
+    const connectTimeout = budget.phaseTimeout(operationTimeouts.connect);
+    const headersTimeout = budget.phaseTimeout(operationTimeouts.headers);
+    const bodyTimeout = budget.phaseTimeout(operationTimeouts.bodyIdle);
+    let agent: ProxyAgent;
+    try {
+        agent = new ProxyAgent({
+            uri: route.proxyUrl,
+            connections: 1,
+            pipelining: 0,
+            allowH2: false,
+            proxyTunnel: true,
+            connectTimeout,
+            headersTimeout,
+            bodyTimeout,
+            clientFactory: (url: URL, options: object): Client =>
+                new Client(url, { ...options, pipelining: 0, headersTimeout, bodyTimeout }),
+            requestTls: {
+                rejectUnauthorized: true,
+                allowH2: false,
+                maxCachedSessions: 0,
+                ca: targetCa,
+                checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
+                    checkServerIdentity(identity(target), certificate)
+            },
+            proxyTls: {
+                rejectUnauthorized: true,
+                allowH2: false,
+                maxCachedSessions: 0,
+                ca: proxyCa,
+                checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
+                    checkServerIdentity(identity(proxy), certificate)
+            }
+        });
+    } catch {
+        throw new HttpBudgetError('invalid');
+    }
+    let used = false;
+    return Object.freeze({
+        get: async (path: string): Promise<Dispatcher.ResponseData> => {
+            if (used || !path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path) ||
+                Array.from(path).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+                throw new HttpBudgetError('invalid');
+            }
+            budget.remainingMs();
+            used = true;
+            return agent.request({ origin: target.origin, path, method: 'GET', idempotent: false, signal: budget.signal });
+        },
+        close: async (): Promise<void> => { await agent.close(); },
+        destroy: async (): Promise<void> => { await agent.destroy(); }
+    });
+}
