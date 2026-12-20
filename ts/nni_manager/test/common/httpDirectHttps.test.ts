@@ -8,6 +8,7 @@ import { createServer } from 'node:https';
 import { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { TLSSocket } from 'node:tls';
 import { describe, it } from 'mocha';
 import { Client } from 'undici';
 
@@ -136,6 +137,131 @@ describe('HTTP direct verified HTTPS', () => {
         try {
             caller.abort('synthetic-secret');
             assert.throws(() => createDirectHttpsClient('https://localhost', {}, budget), { code: 'cancelled' });
+        } finally {
+            budget.close();
+        }
+    });
+});
+
+interface MutualFixture {
+    origin: string;
+    ca: string;
+    clientCertificate: string;
+    clientKey: string;
+    otherCertificate: string;
+    otherKey: string;
+    requests: () => number;
+    identities: () => string[];
+}
+
+async function mutualFixture(test: (fixture: MutualFixture) => Promise<void>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'nni-mutual-tls-'));
+    try {
+        const pair = (name: string, extensions: string[]): { cert: string; key: string } => {
+            const key = join(dir, name + '.key.pem');
+            const cert = join(dir, name + '.cert.pem');
+            execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                '-days', '2', '-subj', '/CN=' + name, ...extensions, '-keyout', key, '-out', cert],
+            { timeout: 10000, stdio: 'pipe' });
+            return { cert: readFileSync(cert, 'utf8'), key: readFileSync(key, 'utf8') };
+        };
+        const serverPair = pair('localhost', ['-addext', 'subjectAltName=IP:127.0.0.1',
+            '-addext', 'extendedKeyUsage=serverAuth']);
+        const trusted = pair('fixture-client', ['-addext', 'extendedKeyUsage=clientAuth']);
+        const other = pair('untrusted-client', ['-addext', 'extendedKeyUsage=clientAuth']);
+        let requests = 0;
+        const identities: string[] = [];
+        const server = createServer({
+            key: serverPair.key, cert: serverPair.cert, ca: trusted.cert,
+            requestCert: true, rejectUnauthorized: true
+        }, (req, res) => {
+            const socket = req.socket as TLSSocket;
+            assert.equal(socket.authorized, true);
+            identities.push(String(socket.getPeerCertificate().subject.CN));
+            requests++;
+            res.end('{"ok":true}');
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        try {
+            await test({
+                origin: 'https://127.0.0.1:' + (server.address() as AddressInfo).port,
+                ca: serverPair.cert, clientCertificate: trusted.cert, clientKey: trusted.key,
+                otherCertificate: other.cert, otherKey: other.key,
+                requests: () => requests, identities: () => [...identities]
+            });
+        } finally {
+            server.closeAllConnections();
+            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+describe('HTTP direct mutual TLS', () => {
+    it('authenticates the exact trusted client certificate and verifies the server', async () => {
+        await mutualFixture(async f => {
+            await attempt(f.origin, {
+                ca: f.ca, clientCertificate: f.clientCertificate, clientKey: f.clientKey
+            }, true);
+            assert.equal(f.requests(), 1);
+            assert.deepEqual(f.identities(), ['fixture-client']);
+        });
+    });
+
+    it('rejects a missing client certificate without HTTP dispatch', async () => {
+        await mutualFixture(async f => {
+            await attempt(f.origin, { ca: f.ca }, false);
+            assert.equal(f.requests(), 0);
+            assert.deepEqual(f.identities(), []);
+        });
+    });
+
+    it('rejects an untrusted client certificate without HTTP dispatch', async () => {
+        await mutualFixture(async f => {
+            await attempt(f.origin, {
+                ca: f.ca, clientCertificate: f.otherCertificate, clientKey: f.otherKey
+            }, false);
+            assert.equal(f.requests(), 0);
+            assert.deepEqual(f.identities(), []);
+        });
+    });
+
+    it('does not waive server trust when valid client credentials are supplied', async () => {
+        await mutualFixture(async f => {
+            await attempt(f.origin, { clientCertificate: f.clientCertificate, clientKey: f.clientKey }, false);
+            assert.equal(f.requests(), 0);
+        });
+    });
+
+    it('rejects mismatched certificate and private key before creating a dispatcher', async () => {
+        await mutualFixture(async f => {
+            const budget = new HttpOperationBudget(2000);
+            try {
+                assert.throws(() => createDirectHttpsClient(f.origin, {
+                    ca: f.ca, clientCertificate: f.clientCertificate, clientKey: f.otherKey
+                }, budget), { code: 'invalid' });
+                assert.equal(f.requests(), 0);
+            } finally {
+                budget.close();
+            }
+        });
+    });
+
+    it('rejects incomplete empty and malformed client credential pairs without raw errors', () => {
+        const budget = new HttpOperationBudget(1000);
+        try {
+            for (const trust of [
+                { clientCertificate: 'synthetic-secret' },
+                { clientKey: 'synthetic-secret' },
+                { clientCertificate: '', clientKey: 'synthetic-secret' },
+                { clientCertificate: 'synthetic-secret', clientKey: '' },
+                { clientCertificate: 'synthetic-secret', clientKey: 'synthetic-secret' }
+            ]) {
+                assert.throws(() => createDirectHttpsClient('https://localhost', trust, budget),
+                    (error: unknown) => error instanceof Error && (error as { code?: string }).code === 'invalid' &&
+                        !error.message.includes('synthetic-secret') && error.cause === undefined);
+            }
         } finally {
             budget.close();
         }
