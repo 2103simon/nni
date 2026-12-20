@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { isIP } from 'node:net';
+import { isIP, Socket } from 'node:net';
 import { checkServerIdentity, createSecureContext, PeerCertificate } from 'node:tls';
 import { Client, buildConnector } from 'undici';
 
@@ -12,6 +12,106 @@ export interface DirectHttpsTrust {
     readonly serverName?: string;
     readonly clientCertificate?: string;
     readonly clientKey?: string;
+}
+
+interface DirectDispatcherCleanup {
+    close(): Promise<void>;
+    destroy(): Promise<void>;
+}
+
+/** Per-client native socket ownership. The pinned connector returns a Socket
+ * at runtime despite its public void declaration. Only a local close event
+ * (or an already closed socket) proves closure; destroyed is not enough.
+ */
+export class DirectHttpsSocketOwner {
+    private readonly sockets = new Map<Socket, Promise<void>>();
+    private sealed = false;
+    private unproven = false;
+
+    public get pendingSockets(): number {
+        return this.sockets.size;
+    }
+
+    public connect(create: () => unknown): Socket {
+        if (this.sealed) {
+            throw new HttpBudgetError('invalid');
+        }
+        let result: unknown;
+        try {
+            result = create();
+        } catch {
+            this.unproven = true;
+            throw new HttpBudgetError('invalid');
+        }
+        if (!(result instanceof Socket) || this.sockets.has(result)) {
+            this.unproven = true;
+            throw new HttpBudgetError('invalid');
+        }
+        const socket = result;
+        if (!socket.closed) {
+            const closed = new Promise<void>(resolve => {
+                socket.once('close', () => {
+                    this.sockets.delete(socket);
+                    resolve();
+                });
+            });
+            this.sockets.set(socket, closed);
+        }
+        return socket;
+    }
+
+    /** The caller supplies the existing bounded response teardown deadline. */
+    public async finish(dispatcher: DirectDispatcherCleanup, abort: boolean): Promise<void> {
+        this.sealed = true;
+        const pending = [...this.sockets.entries()];
+        const transport = Promise.resolve().then(async (): Promise<void> => {
+            if (abort) {
+                await dispatcher.destroy();
+            } else {
+                await dispatcher.close();
+            }
+        });
+        const connections = Promise.resolve().then(async (): Promise<void> => {
+            let failed = false;
+            if (abort) {
+                for (const [socket] of pending) {
+                    if (!socket.destroyed) {
+                        try {
+                            socket.destroy(new HttpBudgetError('cancelled'));
+                        } catch {
+                            failed = true;
+                        }
+                    }
+                }
+            }
+            await Promise.all(pending.map(([, closed]) => closed));
+            if (failed) {
+                throw new HttpBudgetError('invalid');
+            }
+        });
+        const settled = await Promise.allSettled([transport, connections]);
+        if (this.unproven || this.sockets.size !== 0 || settled.some(result => result.status === 'rejected')) {
+            throw new HttpBudgetError('invalid');
+        }
+    }
+}
+
+const directSocketOwners = new WeakMap<Client, DirectHttpsSocketOwner>();
+
+/** Read-only count, without socket, address, credential or error exposure. */
+export function pendingDirectHttpsSockets(client: Client): number | undefined {
+    return directSocketOwners.get(client)?.pendingSockets;
+}
+
+export async function finishDirectHttpsClient(client: Client, abort: boolean): Promise<void> {
+    const owner = directSocketOwners.get(client);
+    if (owner) {
+        await owner.finish(client, abort);
+    } else if (abort) {
+        await client.destroy();
+    } else {
+        await client.close();
+    }
 }
 
 function dnsName(value: string): boolean {
@@ -115,13 +215,15 @@ function createHttpsClient(url: URL, trust: DirectHttpsTrust, budget: HttpOperat
         checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
             checkServerIdentity(expected, certificate)
     });
-    return new Client(url.origin, {
+    const owner = new DirectHttpsSocketOwner();
+    const client = new Client(url.origin, {
         allowH2: false,
         pipelining: 0,
         headersTimeout: budget.phaseTimeout(operationTimeouts.headers),
         bodyTimeout: budget.phaseTimeout(operationTimeouts.bodyIdle),
-        connect: (options: buildConnector.Options, callback: buildConnector.Callback): void => {
-            connector({ ...options, servername }, callback);
-        }
+        connect: (options: buildConnector.Options, callback: buildConnector.Callback): Socket =>
+            owner.connect(() => connector({ ...options, servername }, callback))
     });
+    directSocketOwners.set(client, owner);
+    return client;
 }

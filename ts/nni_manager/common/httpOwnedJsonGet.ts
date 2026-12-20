@@ -5,6 +5,7 @@ import { Client, Dispatcher } from 'undici';
 
 import { BoundedJsonBody, decodedJsonLimits } from './httpBoundedJson';
 import { boundedResponseTeardown, finishOwnedOperation } from './httpBoundedTeardown';
+import { finishDirectHttpsClient } from './httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget } from './httpOperationBudget';
 import { ResponseOwnershipRegistry } from './httpResponseOwnership';
 import { TransportResourceGate } from './httpResourceGate';
@@ -35,8 +36,8 @@ export async function ownedJsonGet(
         return {
             get: (requestPath: string): Promise<Dispatcher.ResponseData> =>
                 client.request({ path: requestPath, method: 'GET', idempotent: false, signal: budget.signal }),
-            close: (): Promise<void> => client.close(),
-            destroy: (): Promise<void> => client.destroy()
+            close: (): Promise<void> => finishDirectHttpsClient(client, false),
+            destroy: (): Promise<void> => finishDirectHttpsClient(client, true)
         };
     }, path, byteLimit, teardownMs);
 }

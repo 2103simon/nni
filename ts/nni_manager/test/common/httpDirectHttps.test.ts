@@ -5,16 +5,17 @@ import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:https';
-import { AddressInfo } from 'node:net';
+import { AddressInfo, createServer as createTcpServer, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { TLSSocket } from 'node:tls';
 import { describe, it } from 'mocha';
 import { Client } from 'undici';
 
-import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsTrust } from '../../common/httpDirectHttps';
-import { HttpOperationBudget } from '../../common/httpOperationBudget';
-import { ownedJsonGet } from '../../common/httpOwnedJsonGet';
+import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsSocketOwner, DirectHttpsTrust, pendingDirectHttpsSockets } from '../../common/httpDirectHttps';
+import { HttpBudgetError, HttpOperationBudget } from '../../common/httpOperationBudget';
+import { ownedJsonExchangeGet, ownedJsonGet } from '../../common/httpOwnedJsonGet';
 import { TransportResourceGate } from '../../common/httpResourceGate';
 
 interface Fixture {
@@ -350,5 +351,170 @@ describe('HTTP scoped Kubernetes API TLS', () => {
             assert.deepEqual(f.identities(), ['fixture-client']);
             assert.equal(warnings.length, 1);
         });
+    });
+});
+
+function observedGate(getClient: () => Client | undefined, counts: Array<number | undefined>): TransportResourceGate {
+    const gate = new TransportResourceGate({ exchanges: 1, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+    const acquire = gate.acquire.bind(gate);
+    gate.acquire = async (request, signal) => {
+        const lease = await acquire(request, signal);
+        return {
+            release: (): void => {
+                const client = getClient();
+                counts.push(client === undefined ? undefined : pendingDirectHttpsSockets(client));
+                lease.release();
+            }
+        };
+    };
+    return gate;
+}
+
+async function ownedPendingTls(deadline: boolean): Promise<void> {
+    const caller = new AbortController();
+    const counts: Array<number | undefined> = [];
+    let client: Client | undefined;
+    const gate = observedGate(() => client, counts);
+    const peers = new Set<Socket>();
+    let peerCount = 0;
+    let pendingAtHello: number | undefined;
+    let hello = false;
+    const server = createTcpServer(socket => {
+        peerCount++;
+        peers.add(socket);
+        socket.on('error', () => {});
+        socket.once('close', () => peers.delete(socket));
+        socket.once('data', chunk => {
+            hello = chunk.length > 0 && chunk[0] === 22;
+            pendingAtHello = client === undefined ? undefined : pendingDirectHttpsSockets(client);
+            if (!deadline) {
+                caller.abort('synthetic-secret');
+            }
+        });
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const budget = new HttpOperationBudget(deadline ? 600 : 1600, undefined, caller.signal);
+    try {
+        const origin = 'https://127.0.0.1:' + (server.address() as AddressInfo).port;
+        await assert.rejects(ownedJsonGet(gate, budget, () => {
+            client = createDirectHttpsClient(origin, {}, budget);
+            return client;
+        }, '/resource', 32, 1000), { primary: deadline ? 'deadline' : 'cancelled', failedOwners: 0 });
+        assert.equal(peerCount, 1);
+        assert.equal(hello, true);
+        assert.equal(pendingAtHello, 1);
+        assert.ok(client);
+        assert.equal(client.destroyed, true);
+        assert.equal(pendingDirectHttpsSockets(client), 0);
+        assert.deepEqual(counts, [0]);
+        assert.equal(gate.snapshot().reserved.exchanges, 0);
+        assert.equal(gate.snapshot().reserved.kubeResponseBytes, 0);
+        for (let i = 0; i < 50 && peers.size !== 0; i++) {
+            await delay(10);
+        }
+        assert.equal(peers.size, 0);
+    } finally {
+        budget.close();
+        await client?.destroy();
+        for (const socket of peers) {
+            socket.destroy();
+        }
+        await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+}
+
+/** Synthetic fault control; the Socket has no network handle. */
+function heldSocket(): { socket: Socket; started: Promise<void> } {
+    const socket = new Socket();
+    let notify!: () => void;
+    const started = new Promise<void>(resolve => { notify = resolve; });
+    socket.destroy = (): Socket => { notify(); return socket; };
+    return { socket, started };
+}
+
+async function controlledClose(timeout: boolean): Promise<void> {
+    const { socket, started } = heldSocket();
+    const owner = new DirectHttpsSocketOwner();
+    assert.equal(owner.connect(() => socket), socket);
+    const gate = new TransportResourceGate({ exchanges: 1, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+    const budget = new HttpOperationBudget(1000);
+    let completed = false;
+    let emitted = false;
+    const dispatcher = { close: async (): Promise<void> => {}, destroy: async (): Promise<void> => {} };
+    try {
+        const work = ownedJsonExchangeGet(gate, budget, () => ({
+            get: async () => { throw new HttpBudgetError('cancelled'); },
+            close: () => owner.finish(dispatcher, false),
+            destroy: () => owner.finish(dispatcher, true)
+        }), '/', 32, timeout ? 60 : 1000);
+        const outcome = assert.rejects(work, { primary: 'cancelled', failedOwners: timeout ? 1 : 0 })
+            .then(() => { completed = true; });
+        await started;
+        assert.equal(owner.pendingSockets, 1);
+        assert.equal(gate.snapshot().reserved.exchanges, 1);
+        assert.equal(completed, false);
+        if (timeout) {
+            await outcome;
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+        }
+        socket.emit('close');
+        emitted = true;
+        await outcome;
+        await delay(0);
+        assert.equal(owner.pendingSockets, 0);
+        assert.equal(gate.snapshot().reserved.exchanges, timeout ? 1 : 0);
+        assert.equal(gate.snapshot().reserved.kubeResponseBytes, timeout ? 32 : 0);
+    } finally {
+        if (!emitted) {
+            socket.emit('close');
+        }
+        budget.close();
+    }
+}
+
+describe('HTTP direct TLS connector ownership remediation', () => {
+    it('waits for actual local socket close before lease release on caller cancellation during TLS', async () => { await ownedPendingTls(false); });
+    it('waits for actual local socket close before lease release on the operation deadline during TLS', async () => { await ownedPendingTls(true); });
+
+    it('waits for actual local socket close before lease release on successful HTTPS', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            let client: Client | undefined;
+            const counts: Array<number | undefined> = [];
+            const gate = observedGate(() => client, counts);
+            const budget = new HttpOperationBudget(2000);
+            try {
+                assert.deepEqual(await ownedJsonGet(gate, budget, () => {
+                    client = createDirectHttpsClient(f.origin, { ca: f.ca }, budget);
+                    return client;
+                }, '/', 32, 1000), { statusCode: 200, value: { ok: true } });
+                assert.deepEqual(counts, [0]);
+                assert.equal(f.requests(), 1);
+                assert.equal(gate.snapshot().reserved.exchanges, 0);
+            } finally {
+                budget.close();
+                await client?.destroy();
+            }
+        });
+    });
+
+    it('holds a lease until a controlled delayed close event even when dispatcher destroy resolves', async () => { await controlledClose(false); });
+    it('retains the failed lease when local close misses the teardown bound despite late close', async () => { await controlledClose(true); });
+
+    it('fails closed if a connector does not return a socket', async () => {
+        const owner = new DirectHttpsSocketOwner();
+        const gate = new TransportResourceGate({ exchanges: 1, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+        const budget = new HttpOperationBudget(1000);
+        const dispatcher = { close: async (): Promise<void> => {}, destroy: async (): Promise<void> => {} };
+        try {
+            await assert.rejects(ownedJsonExchangeGet(gate, budget, () => ({
+                get: async () => { owner.connect(() => undefined); throw new Error('unreachable'); },
+                close: () => owner.finish(dispatcher, false),
+                destroy: () => owner.finish(dispatcher, true)
+            }), '/', 32, 1000), { primary: 'operation-failed', failedOwners: 1 });
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+            assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+        } finally {
+            budget.close();
+        }
     });
 });
