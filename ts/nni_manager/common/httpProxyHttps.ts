@@ -146,7 +146,10 @@ function createExchange(
             }
             budget.remainingMs();
             used = true;
-            return agent.request({ origin: target.origin, path, method: 'GET', idempotent: false, signal: budget.signal });
+            // Target parser guards are independent of the operation deadline. Keep
+            // the existing capped CONNECT negotiation bounds until proxy ownership review.
+            return agent.request({ origin: target.origin, path, method: 'GET', idempotent: false,
+                signal: budget.signal, headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle });
         },
         close: async (): Promise<void> => { await agent.close(); },
         destroy: async (): Promise<void> => { await agent.destroy(); }

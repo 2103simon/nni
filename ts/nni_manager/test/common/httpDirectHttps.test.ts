@@ -4,18 +4,21 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { RequestListener } from 'node:http';
 import { createServer } from 'node:https';
 import { AddressInfo, createServer as createTcpServer, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { TLSSocket } from 'node:tls';
 import { describe, it } from 'mocha';
-import { Client } from 'undici';
+import { Client, errors } from 'undici';
 
 import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsSocketOwner, DirectHttpsTrust, pendingDirectHttpsSockets } from '../../common/httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget } from '../../common/httpOperationBudget';
-import { ownedJsonExchangeGet, ownedJsonGet } from '../../common/httpOwnedJsonGet';
+import { ownedJsonExchangeGet, ownedJsonGet, ownedPhasedDirectJsonGet } from '../../common/httpOwnedJsonGet';
+import { PhaseLimits } from '../../common/httpPhaseTimer';
 import { TransportResourceGate } from '../../common/httpResourceGate';
 
 interface Fixture {
@@ -25,7 +28,9 @@ interface Fixture {
     names: () => string[];
 }
 
-async function fixture(san: string, test: (fixture: Fixture) => Promise<void>): Promise<void> {
+async function fixture(
+    san: string, test: (fixture: Fixture) => Promise<void>, handler?: RequestListener
+): Promise<void> {
     const dir = mkdtempSync(join(tmpdir(), 'nni-direct-tls-'));
     try {
         const key = join(dir, 'key.pem');
@@ -36,9 +41,13 @@ async function fixture(san: string, test: (fixture: Fixture) => Promise<void>): 
         const ca = readFileSync(cert, 'utf8');
         let requests = 0;
         const names: string[] = [];
-        const server = createServer({ key: readFileSync(key), cert: ca }, (_req, res) => {
+        const server = createServer({ key: readFileSync(key), cert: ca }, (req, res) => {
             requests++;
-            res.end('{"ok":true}');
+            if (handler) {
+                handler(req, res);
+            } else {
+                res.end('{"ok":true}');
+            }
         });
         server.on('secureConnection', socket => names.push(socket.servername || ''));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -515,6 +524,229 @@ describe('HTTP direct TLS connector ownership remediation', () => {
             assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
         } finally {
             budget.close();
+        }
+    });
+});
+
+function phaseGate(): TransportResourceGate {
+    return new TransportResourceGate({ exchanges: 1, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+}
+
+function phaseEmpty(gate: TransportResourceGate): void {
+    assert.equal(gate.snapshot().reserved.exchanges, 0);
+    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 0);
+    assert.equal(gate.snapshot().waiting, 0);
+}
+
+const phaseLimits: PhaseLimits = { connect: 1000, headers: 1000, bodyIdle: 1000 };
+
+async function phasedFailure(
+    f: Fixture, primary: string, limits: PhaseLimits,
+    duration = 2000, caller?: AbortSignal, trust: DirectHttpsTrust = { ca: f.ca }, byteLimit = 32
+): Promise<void> {
+    const gate = phaseGate();
+    const budget = new HttpOperationBudget(duration, undefined, caller);
+    try {
+        await assert.rejects(ownedPhasedDirectJsonGet(gate, budget, f.origin, trust, '/', byteLimit, 1000, limits),
+            (error: unknown) => error instanceof Error && !error.message.includes('synthetic-secret') &&
+                error.cause === undefined && (error as { primary?: string }).primary === primary &&
+                (error as { failedOwners?: number }).failedOwners === 0);
+        phaseEmpty(gate);
+    } finally {
+        budget.close();
+    }
+}
+
+describe('HTTP active verified direct phase integration', () => {
+    it('classifies a stalled actual TLS handshake as connect timeout and quiesces the owner', async () => {
+        const gate = phaseGate();
+        const budget = new HttpOperationBudget(1500);
+        const peers = new Set<Socket>();
+        let connections = 0;
+        let hello = false;
+        const server = createTcpServer(socket => {
+            connections++;
+            peers.add(socket);
+            socket.on('error', () => {});
+            socket.once('close', () => peers.delete(socket));
+            socket.once('data', chunk => { hello = chunk.length > 0 && chunk[0] === 22; });
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const origin = 'https://127.0.0.1:' + (server.address() as AddressInfo).port;
+            await assert.rejects(ownedPhasedDirectJsonGet(gate, budget, origin, {}, '/', 32, 1000,
+                { ...phaseLimits, connect: 150 }), { primary: 'connect-timeout', failedOwners: 0 });
+            assert.equal(hello, true);
+            assert.equal(connections, 1);
+            phaseEmpty(gate);
+            for (let i = 0; i < 50 && peers.size !== 0; i++) {
+                await delay(10);
+            }
+            assert.equal(peers.size, 0);
+        } finally {
+            budget.close();
+            for (const socket of peers) {
+                socket.destroy();
+            }
+            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        }
+    });
+
+    it('classifies a stalled actual response before headers as headers timeout', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'headers-timeout', { ...phaseLimits, headers: 150 });
+            assert.equal(f.requests(), 1);
+        }, () => {});
+    });
+
+    it('classifies a stalled actual response body as body idle timeout', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'body-idle-timeout', { ...phaseLimits, bodyIdle: 150 });
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => { res.write('{"ok":'); });
+    });
+
+    it('resets body idle on positive actual body progress and completes the JSON', async () => {
+        let chunks = 0;
+        await fixture('IP:127.0.0.1', async f => {
+            const gate = phaseGate();
+            const budget = new HttpOperationBudget(2500);
+            try {
+                assert.deepEqual(await ownedPhasedDirectJsonGet(gate, budget, f.origin, { ca: f.ca },
+                    '/', 32, 1000, { ...phaseLimits, bodyIdle: 250 }), { statusCode: 200, value: { ok: true } });
+                assert.equal(chunks, 4);
+                assert.equal(f.requests(), 1);
+                phaseEmpty(gate);
+            } finally {
+                budget.close();
+            }
+        }, (_req, res) => {
+            res.write('{"ok":');
+            const timer = setInterval(() => {
+                chunks++;
+                if (chunks === 4) {
+                    clearInterval(timer);
+                    res.end('true}');
+                } else {
+                    res.write(' ');
+                }
+            }, 100);
+            res.once('close', () => clearInterval(timer));
+        });
+    });
+
+    it('preserves caller cancellation before headers without exposing the abort reason', async () => {
+        const caller = new AbortController();
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'cancelled', phaseLimits, 2000, caller.signal);
+            assert.equal(f.requests(), 1);
+        }, () => { caller.abort('synthetic-secret'); });
+    });
+
+    it('preserves the absolute operation deadline while the actual body is stalled', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'deadline', phaseLimits, 300);
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => { res.write('{"ok":'); });
+    });
+
+    it('starts phase timing only after the queued exchange acquires its reservation', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            const gate = phaseGate();
+            const hold = await gate.acquire({ exchanges: 1 });
+            const budget = new HttpOperationBudget(2500);
+            try {
+                const work = ownedPhasedDirectJsonGet(gate, budget, f.origin, { ca: f.ca }, '/', 32, 1000,
+                    { ...phaseLimits, connect: 200 });
+                void work.catch(() => {});
+                await delay(400);
+                assert.equal(gate.snapshot().waiting, 1);
+                assert.equal(f.requests(), 0);
+                hold.release();
+                assert.deepEqual(await work, { statusCode: 200, value: { ok: true } });
+                assert.equal(f.requests(), 1);
+                phaseEmpty(gate);
+            } finally {
+                hold.release();
+                budget.close();
+            }
+        });
+    });
+
+    it('keeps TLS trust rejection terminal and does not dispatch HTTP', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'operation-failed', phaseLimits, 2000, undefined, {});
+            assert.equal(f.requests(), 0);
+        });
+    });
+
+    it('preserves decoded identity byte bounds and cleanup on the phased path', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'body-limit', phaseLimits, 2000, undefined, { ca: f.ca }, 4);
+            assert.equal(f.requests(), 1);
+        });
+    });
+
+    it('preserves invalid JSON classification after the body phase completes', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'invalid-json', phaseLimits);
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => { res.end('synthetic-secret'); });
+    });
+});
+
+describe('HTTP owned exchange deadline error precedence', () => {
+    it('classifies a native transport error after monotonic expiry before the abort callback as deadline', async () => {
+        const gate = phaseGate();
+        const budget = new HttpOperationBudget(200);
+        let delivered = false;
+        try {
+            await assert.rejects(ownedJsonExchangeGet(gate, budget, () => ({
+                get: async () => {
+                    const end = performance.now() + budget.remainingMs() + 5;
+                    // Keep the timer callback pending until this rejection is observed.
+                    while (performance.now() < end) { /* deliberate bounded fault control */ }
+                    assert.equal(budget.signal.aborted, false);
+                    delivered = true;
+                    throw new errors.BodyTimeoutError();
+                },
+                close: async (): Promise<void> => {},
+                destroy: async (): Promise<void> => {}
+            }), '/', 32, 1000), { primary: 'deadline', failedOwners: 0 });
+            assert.equal(delivered, true);
+            phaseEmpty(gate);
+        } finally {
+            budget.close();
+        }
+    });
+
+    it('does not reclassify a native transport error before monotonic expiry as deadline', async () => {
+        const gate = phaseGate();
+        const budget = new HttpOperationBudget(2000);
+        let delivered = false;
+        try {
+            await assert.rejects(ownedJsonExchangeGet(gate, budget, () => ({
+                get: async () => {
+                    assert.ok(budget.remainingMs() > 0);
+                    delivered = true;
+                    throw new errors.BodyTimeoutError();
+                },
+                close: async (): Promise<void> => {},
+                destroy: async (): Promise<void> => {}
+            }), '/', 32, 1000), { primary: 'operation-failed', failedOwners: 0 });
+            assert.equal(delivered, true);
+            phaseEmpty(gate);
+        } finally {
+            budget.close();
+        }
+    });
+});
+
+
+describe('HTTP independent native timeout guards', () => {
+    it('repeats short parent deadlines during pending direct TLS without native deadline caps', async () => {
+        for (let i = 0; i < 3; i++) {
+            await ownedPendingTls(true);
         }
     });
 });

@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 
 import { HttpBudgetError } from './httpOperationBudget';
 import { HttpBodyError } from './httpBoundedJson';
+import { HttpPhaseError } from './httpPhaseTimer';
 import { HttpOwnershipError, ResponseDisposition, ResponseOwnershipRegistry, ResponseTeardown } from './httpResponseOwnership';
 
 export interface ResponseDispatcher {
@@ -123,11 +124,16 @@ function closeReadable(readable: Readable, markIntentionalAbort = false): Promis
 }
 
 type PrimaryCode = 'cancelled' | 'deadline' | 'retry-exhausted' | 'body-limit' |
-    'invalid-utf8' | 'invalid-json' | 'operation-failed';
+    'invalid-utf8' | 'invalid-json' | 'operation-failed' |
+    'connect-timeout' | 'headers-timeout' | 'body-idle-timeout';
 
 function primaryCode(error: unknown): PrimaryCode {
     if (error instanceof HttpBudgetError &&
         (error.code === 'cancelled' || error.code === 'deadline' || error.code === 'retry-exhausted')) {
+        return error.code;
+    }
+    if (error instanceof HttpPhaseError &&
+        (error.code === 'connect-timeout' || error.code === 'headers-timeout' || error.code === 'body-idle-timeout')) {
         return error.code;
     }
     if (error instanceof HttpBodyError &&

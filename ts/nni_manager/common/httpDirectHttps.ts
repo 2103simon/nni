@@ -6,6 +6,7 @@ import { checkServerIdentity, createSecureContext, PeerCertificate } from 'node:
 import { Client, buildConnector } from 'undici';
 
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
+import { HttpPhaseError, HttpPhaseTimer } from './httpPhaseTimer';
 
 export interface DirectHttpsTrust {
     readonly ca?: string;
@@ -131,9 +132,10 @@ function dnsName(value: string): boolean {
 export function createDirectHttpsClient(
     origin: string,
     trust: DirectHttpsTrust,
-    budget: HttpOperationBudget
+    budget: HttpOperationBudget,
+    phase?: HttpPhaseTimer
 ): Client {
-    return createHttpsClient(validatedOrigin(origin), trust, budget, true);
+    return createHttpsClient(validatedOrigin(origin), trust, budget, true, phase);
 }
 
 function validatedOrigin(origin: string): URL {
@@ -178,7 +180,9 @@ export function createKubernetesApiHttpsFactory(
     return (budget: HttpOperationBudget): Client => createHttpsClient(url, snapshot, budget, verify);
 }
 
-function createHttpsClient(url: URL, trust: DirectHttpsTrust, budget: HttpOperationBudget, verify: boolean): Client {
+function createHttpsClient(
+    url: URL, trust: DirectHttpsTrust, budget: HttpOperationBudget, verify: boolean, phase?: HttpPhaseTimer
+): Client {
     if ((trust.ca !== undefined && (typeof trust.ca !== 'string' || !trust.ca.trim()))) {
         throw new HttpBudgetError('invalid');
     }
@@ -203,11 +207,13 @@ function createHttpsClient(url: URL, trust: DirectHttpsTrust, budget: HttpOperat
             throw new HttpBudgetError('invalid');
         }
     }
+    // The operation signal owns the absolute deadline; native timers are independent finite guards.
+    budget.remainingMs();
     const servername = isIP(expected) === 0 ? expected : undefined;
     const connector = buildConnector({
         allowH2: false,
         maxCachedSessions: 0,
-        timeout: budget.phaseTimeout(operationTimeouts.connect),
+        timeout: operationTimeouts.connect,
         rejectUnauthorized: verify,
         ca: trust.ca,
         cert: clientCertificate,
@@ -219,10 +225,23 @@ function createHttpsClient(url: URL, trust: DirectHttpsTrust, budget: HttpOperat
     const client = new Client(url.origin, {
         allowH2: false,
         pipelining: 0,
-        headersTimeout: budget.phaseTimeout(operationTimeouts.headers),
-        bodyTimeout: budget.phaseTimeout(operationTimeouts.bodyIdle),
-        connect: (options: buildConnector.Options, callback: buildConnector.Callback): Socket =>
-            owner.connect(() => connector({ ...options, servername }, callback))
+        headersTimeout: operationTimeouts.headers,
+        bodyTimeout: operationTimeouts.bodyIdle,
+        connect: (options: buildConnector.Options, callback: buildConnector.Callback): Socket => {
+            const onConnect: buildConnector.Callback = (...args) => {
+                if (args[0] === null && phase !== undefined) {
+                    try {
+                        phase.connected();
+                    } catch (error) {
+                        args[1].destroy();
+                        callback(error instanceof HttpPhaseError ? error : new HttpBudgetError('invalid'), null);
+                        return;
+                    }
+                }
+                callback(...args);
+            };
+            return owner.connect(() => connector({ ...options, servername }, phase ? onConnect : callback));
+        }
     });
     directSocketOwners.set(client, owner);
     return client;

@@ -1,12 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Client, Dispatcher } from 'undici';
+import { Client, Dispatcher, errors } from 'undici';
 
 import { BoundedJsonBody, decodedJsonLimits } from './httpBoundedJson';
 import { boundedResponseTeardown, finishOwnedOperation } from './httpBoundedTeardown';
-import { finishDirectHttpsClient } from './httpDirectHttps';
-import { HttpBudgetError, HttpOperationBudget } from './httpOperationBudget';
+import { createDirectHttpsClient, DirectHttpsTrust, finishDirectHttpsClient } from './httpDirectHttps';
+import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
+import { HttpPhaseError, HttpPhaseTimer, PhaseLimits } from './httpPhaseTimer';
 import { ResponseOwnershipRegistry } from './httpResponseOwnership';
 import { TransportResourceGate } from './httpResourceGate';
 
@@ -42,6 +43,37 @@ export async function ownedJsonGet(
     }, path, byteLimit, teardownMs);
 }
 
+/**
+ * Verified direct HTTPS only. Start the phase timer after lease registration,
+ * use the actual connector callback, response headers and consumed positive
+ * body bytes, and keep the local socket-close ownership barrier. No retries,
+ * proxy selection, insecure API exception or SDK adapter is authorized here.
+ * Native finite parser/connect timers remain an independent upper bound.
+ */
+export async function ownedPhasedDirectJsonGet(
+    gate: TransportResourceGate,
+    budget: HttpOperationBudget,
+    origin: string,
+    trust: DirectHttpsTrust,
+    path: string,
+    byteLimit: number,
+    teardownMs: number,
+    limits: PhaseLimits = operationTimeouts
+): Promise<OwnedJsonResponse> {
+    return runOwnedJsonExchangeGet(gate, budget, phase => {
+        if (phase === undefined) {
+            throw new HttpBudgetError('invalid');
+        }
+        const client = createDirectHttpsClient(origin, trust, budget, phase);
+        return {
+            get: (requestPath: string): Promise<Dispatcher.ResponseData> =>
+                client.request({ path: requestPath, method: 'GET', idempotent: false, signal: phase.signal }),
+            close: (): Promise<void> => finishDirectHttpsClient(client, false),
+            destroy: (): Promise<void> => finishDirectHttpsClient(client, true)
+        };
+    }, path, byteLimit, teardownMs, limits);
+}
+
 export interface OwnedJsonExchange {
     get(path: string): Promise<Dispatcher.ResponseData>;
     close(): Promise<void>;
@@ -62,6 +94,18 @@ export async function ownedJsonExchangeGet(
     byteLimit: number,
     teardownMs: number
 ): Promise<OwnedJsonResponse> {
+    return runOwnedJsonExchangeGet(gate, budget, createExchange, path, byteLimit, teardownMs);
+}
+
+async function runOwnedJsonExchangeGet(
+    gate: TransportResourceGate,
+    budget: HttpOperationBudget,
+    createExchange: (phase?: HttpPhaseTimer) => OwnedJsonExchange,
+    path: string,
+    byteLimit: number,
+    teardownMs: number,
+    limits?: PhaseLimits
+): Promise<OwnedJsonResponse> {
     if (!Number.isSafeInteger(byteLimit) || byteLimit <= 0 ||
         byteLimit > decodedJsonLimits.kubernetesResponse ||
         !Number.isSafeInteger(teardownMs) || teardownMs <= 0 || teardownMs > 2147483647 ||
@@ -69,7 +113,9 @@ export async function ownedJsonExchangeGet(
         throw new HttpBudgetError('invalid');
     }
     const registry = new ResponseOwnershipRegistry();
-    return finishOwnedOperation(registry, async (): Promise<OwnedJsonResponse> => {
+    let phase: HttpPhaseTimer | undefined;
+    let phaseCompleted = false;
+    const operation = finishOwnedOperation(registry, async (): Promise<OwnedJsonResponse> => {
         budget.remainingMs();
         const lease = await gate.acquire({ exchanges: 1, kubeResponseBytes: byteLimit }, budget.signal)
             .catch((error: unknown): never => {
@@ -87,14 +133,20 @@ export async function ownedJsonExchangeGet(
             }, teardownMs, true));
         try {
             budget.remainingMs();
-            exchange = createExchange();
+            if (limits !== undefined) {
+                phase = new HttpPhaseTimer(budget, limits);
+                phase.check();
+            }
+            exchange = createExchange(phase);
             accumulator = new BoundedJsonBody(byteLimit);
             budget.remainingMs();
+            phase?.check();
             owner.dispatched();
             const response = await exchange.get(path);
             body = response.body;
             owner.headers();
             budget.remainingMs();
+            phase?.headersReceived();
             const encoding = response.headers['content-encoding'];
             if (encoding !== undefined && encoding !== 'identity') {
                 throw new HttpBudgetError('invalid');
@@ -102,20 +154,41 @@ export async function ownedJsonExchangeGet(
             owner.handOff();
             for await (const chunk of body) {
                 budget.remainingMs();
-                accumulator.append(chunk as Uint8Array);
+                const bytes = chunk as Uint8Array;
+                phase?.bodyProgress(bytes.byteLength);
+                accumulator.append(bytes);
             }
             budget.remainingMs();
+            phase?.complete();
+            phaseCompleted = true;
             const value = accumulator.finishJson();
             await owner.complete();
             budget.remainingMs();
             return { statusCode: response.statusCode, value };
         } catch (error) {
-            if (budget.signal.aborted) {
-                budget.remainingMs();
+            // A transport error may arrive after the monotonic deadline but
+            // before the parent's scheduled abort callback has executed.
+            budget.remainingMs();
+            if (phase !== undefined && !phaseCompleted) {
+                phase.check();
+                if (error instanceof errors.ConnectTimeoutError) {
+                    throw new HttpPhaseError('connect-timeout');
+                }
+                if (error instanceof errors.HeadersTimeoutError) {
+                    throw new HttpPhaseError('headers-timeout');
+                }
+                if (error instanceof errors.BodyTimeoutError) {
+                    throw new HttpPhaseError('body-idle-timeout');
+                }
             }
             throw error;
         } finally {
             accumulator?.dispose();
         }
     });
+    try {
+        return await operation;
+    } finally {
+        phase?.close();
+    }
 }
