@@ -33,11 +33,15 @@ export class HttpTeardownError extends Error {
  * All cleanup starts before waiting for either result. Timeout or failure
  * never proves quiescence: the ownership registry must retain the lease.
  * A late settlement is observed but cannot turn failure into success.
+ * Opt in to a per-destruction error marker only for a transport known to
+ * report deliberate abort through the stream error event. Suppress only the
+ * exact marker object we passed to destroy, never another error or timeout.
  */
 export function boundedResponseTeardown(
     body: () => Readable | undefined,
     dispatcher: ResponseDispatcher,
-    timeoutMs: number
+    timeoutMs: number,
+    markIntentionalAbort = false
 ): ResponseTeardown {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
         throw new HttpTeardownError('invalid');
@@ -59,7 +63,7 @@ export function boundedResponseTeardown(
                 await closeReadable(readable);
                 throw new HttpTeardownError('failed');
             }
-            await closeReadable(readable);
+            await closeReadable(readable, mode === 'abort' && markIntentionalAbort);
         });
         const transport = Promise.resolve().then(async (): Promise<void> => {
             if (mode === 'abort') {
@@ -85,7 +89,7 @@ export function boundedResponseTeardown(
     };
 }
 
-function closeReadable(readable: Readable): Promise<void> {
+function closeReadable(readable: Readable, markIntentionalAbort = false): Promise<void> {
     if (readable.closed) {
         return Promise.resolve();
     }
@@ -93,7 +97,12 @@ function closeReadable(readable: Readable): Promise<void> {
         // Observe destroy errors through actual close. An error is not itself
         // proof that the underlying resource has stopped.
         let failed = false;
-        const onError = (): void => { failed = true; };
+        const marker = markIntentionalAbort && !readable.destroyed ? new Error('HTTP response intentionally aborted') : undefined;
+        const onError = (error: unknown): void => {
+            if (marker === undefined || error !== marker) {
+                failed = true;
+            }
+        };
         const onClose = (): void => {
             readable.removeListener('error', onError);
             if (failed) {
@@ -105,7 +114,7 @@ function closeReadable(readable: Readable): Promise<void> {
         readable.on('error', onError);
         readable.once('close', onClose);
         try {
-            readable.destroy();
+            readable.destroy(marker);
         } catch {
             failed = true;
             // Keep observing until close; the outer deadline is still finite.
