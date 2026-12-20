@@ -5,7 +5,7 @@ import { Client, Dispatcher, errors } from 'undici';
 
 import { BoundedJsonBody, decodedJsonLimits } from './httpBoundedJson';
 import { boundedResponseTeardown, finishOwnedOperation } from './httpBoundedTeardown';
-import { createDirectHttpsClient, DirectHttpsTrust, finishDirectHttpsClient } from './httpDirectHttps';
+import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsTrust, finishDirectHttpsClient } from './httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
 import { HttpPhaseError, HttpPhaseTimer, PhaseLimits } from './httpPhaseTimer';
 import { ResponseOwnershipRegistry } from './httpResponseOwnership';
@@ -65,6 +65,34 @@ export async function ownedPhasedDirectJsonGet(
             throw new HttpBudgetError('invalid');
         }
         const client = createDirectHttpsClient(origin, trust, budget, phase);
+        return {
+            get: (requestPath: string): Promise<Dispatcher.ResponseData> =>
+                client.request({ path: requestPath, method: 'GET', idempotent: false, signal: phase.signal }),
+            close: (): Promise<void> => finishDirectHttpsClient(client, false),
+            destroy: (): Promise<void> => finishDirectHttpsClient(client, true)
+        };
+    }, path, byteLimit, teardownMs, limits);
+}
+
+/**
+ * Use only a reviewed, origin-bound Kubernetes API factory. The factory
+ * owns the explicit compatibility exception and its once-per-factory warning.
+ * The phase timer belongs to this exchange, never to the configuration.
+ */
+export async function ownedPhasedKubernetesApiJsonGet(
+    gate: TransportResourceGate,
+    budget: HttpOperationBudget,
+    factory: ReturnType<typeof createKubernetesApiHttpsFactory>,
+    path: string,
+    byteLimit: number,
+    teardownMs: number,
+    limits: PhaseLimits = operationTimeouts
+): Promise<OwnedJsonResponse> {
+    return runOwnedJsonExchangeGet(gate, budget, phase => {
+        if (phase === undefined) {
+            throw new HttpBudgetError('invalid');
+        }
+        const client = factory(budget, phase);
         return {
             get: (requestPath: string): Promise<Dispatcher.ResponseData> =>
                 client.request({ path: requestPath, method: 'GET', idempotent: false, signal: phase.signal }),

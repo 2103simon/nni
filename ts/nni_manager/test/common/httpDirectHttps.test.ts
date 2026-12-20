@@ -17,7 +17,7 @@ import { Client, errors } from 'undici';
 
 import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsSocketOwner, DirectHttpsTrust, pendingDirectHttpsSockets } from '../../common/httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget } from '../../common/httpOperationBudget';
-import { ownedJsonExchangeGet, ownedJsonGet, ownedPhasedDirectJsonGet } from '../../common/httpOwnedJsonGet';
+import { ownedJsonExchangeGet, ownedJsonGet, ownedPhasedDirectJsonGet, ownedPhasedKubernetesApiJsonGet } from '../../common/httpOwnedJsonGet';
 import { PhaseLimits } from '../../common/httpPhaseTimer';
 import { TransportResourceGate } from '../../common/httpResourceGate';
 
@@ -748,5 +748,161 @@ describe('HTTP independent native timeout guards', () => {
         for (let i = 0; i < 3; i++) {
             await ownedPendingTls(true);
         }
+    });
+});
+
+
+async function scopedPhaseAttempt(
+    factory: ReturnType<typeof createKubernetesApiHttpsFactory>, primary?: string,
+    limits: PhaseLimits = phaseLimits, duration = 2000, caller?: AbortSignal
+): Promise<void> {
+    const counts: Array<number | undefined> = [];
+    let client: Client | undefined;
+    const gate = observedGate(() => client, counts);
+    const budget = new HttpOperationBudget(duration, undefined, caller);
+    try {
+        const operation = ownedPhasedKubernetesApiJsonGet(gate, budget, (parent, phase) => {
+            client = factory(parent, phase);
+            return client;
+        }, '/', 32, 1000, limits);
+        if (primary === undefined) {
+            assert.deepEqual(await operation, { statusCode: 200, value: { ok: true } });
+        } else {
+            await assert.rejects(operation, (error: unknown) =>
+                error instanceof Error && error.cause === undefined && !error.message.includes('synthetic-secret') &&
+                (error as { primary?: string }).primary === primary &&
+                (error as { failedOwners?: number }).failedOwners === 0);
+        }
+        assert.ok(client);
+        assert.equal(pendingDirectHttpsSockets(client), 0);
+        assert.deepEqual(counts, [0]);
+        phaseEmpty(gate);
+    } finally {
+        budget.close();
+        await client?.destroy();
+    }
+}
+
+describe('HTTP active scoped Kubernetes API phase integration', () => {
+    it('preserves verified default and explicit false on the phased API path', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            const warnings: string[] = [];
+            for (const skip of [undefined, false]) {
+                await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {}, skip,
+                    msg => warnings.push(msg)), 'operation-failed');
+                await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, { ca: f.ca }, skip,
+                    msg => warnings.push(msg)));
+            }
+            assert.equal(f.requests(), 2);
+            assert.deepEqual(warnings, []);
+        });
+    });
+
+    it('preserves one warning and immutable scoped exception without weakening the verified path', async () => {
+        await fixture('DNS:localhost', async f => {
+            const warnings: string[] = [];
+            const trust = { serverName: 'wrong.invalid' };
+            const factory = createKubernetesApiHttpsFactory(f.origin, trust, true, msg => warnings.push(msg));
+            trust.serverName = 'changed.invalid';
+            await scopedPhaseAttempt(factory);
+            await scopedPhaseAttempt(factory);
+            assert.deepEqual(f.names(), ['wrong.invalid', 'wrong.invalid']);
+            await phasedFailure(f, 'operation-failed', phaseLimits, 2000, undefined, { ca: f.ca });
+            assert.equal(f.requests(), 2);
+            assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+        });
+    });
+
+    it('preserves paired client authentication on the scoped phased path', async () => {
+        await mutualFixture(async f => {
+            const warnings: string[] = [];
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {
+                clientCertificate: f.clientCertificate, clientKey: f.clientKey
+            }, true, msg => warnings.push(msg)));
+            assert.equal(f.requests(), 1);
+            assert.deepEqual(f.identities(), ['fixture-client']);
+            assert.equal(warnings.length, 1);
+        });
+    });
+
+    it('classifies a silent TLS peer as connect timeout despite the scoped exception', async () => {
+        const peers = new Set<Socket>();
+        let hello = false;
+        const server = createTcpServer(socket => {
+            peers.add(socket);
+            socket.on('error', () => {});
+            socket.once('close', () => peers.delete(socket));
+            socket.once('data', chunk => { hello = chunk.length > 0 && chunk[0] === 22; });
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const origin = 'https://127.0.0.1:' + (server.address() as AddressInfo).port;
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(origin, {}, true, () => {}),
+                'connect-timeout', { ...phaseLimits, connect: 150 });
+            assert.equal(hello, true);
+            for (let i = 0; i < 50 && peers.size !== 0; i++) {
+                await delay(10);
+            }
+            assert.equal(peers.size, 0);
+        } finally {
+            for (const socket of peers) {
+                socket.destroy();
+            }
+            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        }
+    });
+
+    it('classifies stalled headers on the scoped phased path', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {}, true, () => {}),
+                'headers-timeout', { ...phaseLimits, headers: 150 });
+            assert.equal(f.requests(), 1);
+        }, () => {});
+    });
+
+    it('classifies stalled body progress on the scoped phased path', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {}, true, () => {}),
+                'body-idle-timeout', { ...phaseLimits, bodyIdle: 150 });
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => { res.write('{"ok":'); });
+    });
+
+    it('resets the scoped body idle timer on positive consumed bytes', async () => {
+        let chunks = 0;
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {}, true, () => {}),
+                undefined, { ...phaseLimits, bodyIdle: 250 }, 2500);
+            assert.equal(chunks, 4);
+        }, (_req, res) => {
+            res.write('{"ok":');
+            const timer = setInterval(() => {
+                chunks++;
+                if (chunks === 4) {
+                    clearInterval(timer);
+                    res.end('true}');
+                } else {
+                    res.write(' ');
+                }
+            }, 100);
+            res.once('close', () => clearInterval(timer));
+        });
+    });
+
+    it('preserves caller cancellation on the scoped phased path', async () => {
+        const caller = new AbortController();
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {}, true, () => {}),
+                'cancelled', phaseLimits, 2000, caller.signal);
+            assert.equal(f.requests(), 1);
+        }, () => { caller.abort('synthetic-secret'); });
+    });
+
+    it('preserves the parent deadline on the scoped phased path', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, {}, true, () => {}),
+                'deadline', phaseLimits, 300);
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => { res.write('{"ok":'); });
     });
 });

@@ -164,7 +164,7 @@ export function createKubernetesApiHttpsFactory(
     trust: DirectHttpsTrust,
     skipTLSVerify: boolean | undefined,
     warn: (message: string) => void
-): (budget: HttpOperationBudget) => Client {
+): (budget: HttpOperationBudget, phase?: HttpPhaseTimer) => Client {
     const url = validatedOrigin(origin);
     if (skipTLSVerify !== undefined && typeof skipTLSVerify !== 'boolean') {
         throw new HttpBudgetError('invalid');
@@ -177,7 +177,8 @@ export function createKubernetesApiHttpsFactory(
         }
         warn('Kubernetes API TLS certificate verification explicitly disabled');
     }
-    return (budget: HttpOperationBudget): Client => createHttpsClient(url, snapshot, budget, verify);
+    return (budget: HttpOperationBudget, phase?: HttpPhaseTimer): Client =>
+        createHttpsClient(url, snapshot, budget, verify, phase);
 }
 
 function createHttpsClient(
