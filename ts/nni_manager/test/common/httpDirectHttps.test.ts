@@ -12,7 +12,7 @@ import { TLSSocket } from 'node:tls';
 import { describe, it } from 'mocha';
 import { Client } from 'undici';
 
-import { createDirectHttpsClient, DirectHttpsTrust } from '../../common/httpDirectHttps';
+import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsTrust } from '../../common/httpDirectHttps';
 import { HttpOperationBudget } from '../../common/httpOperationBudget';
 import { ownedJsonGet } from '../../common/httpOwnedJsonGet';
 import { TransportResourceGate } from '../../common/httpResourceGate';
@@ -265,5 +265,90 @@ describe('HTTP direct mutual TLS', () => {
         } finally {
             budget.close();
         }
+    });
+});
+
+async function apiAttempt(factory: (budget: HttpOperationBudget) => Client, success: boolean): Promise<void> {
+    const gate = new TransportResourceGate({ exchanges: 1, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+    const budget = new HttpOperationBudget(2000);
+    let client: Client | undefined;
+    try {
+        const work = ownedJsonGet(gate, budget, () => {
+            client = factory(budget);
+            return client;
+        }, '/', 32, 1000);
+        if (success) {
+            assert.deepEqual(await work, { statusCode: 200, value: { ok: true } });
+        } else {
+            await assert.rejects(work, { primary: 'operation-failed', failedOwners: 0 });
+        }
+        assert.equal(client?.destroyed, true);
+        assert.equal(gate.snapshot().reserved.exchanges, 0);
+        assert.equal(gate.snapshot().reserved.kubeResponseBytes, 0);
+        assert.equal(gate.snapshot().waiting, 0);
+    } finally {
+        budget.close();
+        await client?.destroy();
+    }
+}
+
+describe('HTTP scoped Kubernetes API TLS', () => {
+    it('uses verified TLS by default and with explicit false without warning', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            const warnings: string[] = [];
+            for (const skip of [undefined, false]) {
+                await apiAttempt(createKubernetesApiHttpsFactory(f.origin, {}, skip, msg => warnings.push(msg)), false);
+                await apiAttempt(createKubernetesApiHttpsFactory(f.origin, { ca: f.ca }, skip, msg => warnings.push(msg)), true);
+            }
+            assert.equal(f.requests(), 2);
+            assert.deepEqual(warnings, []);
+        });
+    });
+
+    it('permits only explicit opt-in for the configured HTTPS API and warns once per factory', async () => {
+        await fixture('DNS:localhost', async f => {
+            const warnings: string[] = [];
+            const factory = createKubernetesApiHttpsFactory(f.origin, { serverName: 'wrong.invalid' }, true,
+                msg => warnings.push(msg));
+            await apiAttempt(factory, true);
+            await apiAttempt(factory, true);
+            assert.equal(f.requests(), 2);
+            assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+        });
+    });
+
+    it('does not alter verification of the direct factory or another configured API', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await apiAttempt(createKubernetesApiHttpsFactory(f.origin, {}, true, () => {}), true);
+            await attempt(f.origin, {}, false);
+            await fixture('IP:127.0.0.1', async other => {
+                await apiAttempt(createKubernetesApiHttpsFactory(other.origin, {}, false, () => {}), false);
+                assert.equal(other.requests(), 0);
+            });
+            assert.equal(f.requests(), 1);
+        });
+    });
+
+    it('does not accept plaintext or invalid origins even with explicit opt-in', () => {
+        const warnings: string[] = [];
+        for (const origin of ['http://127.0.0.1', 'https://user:secret@localhost', 'https://localhost/resource',
+            'https://localhost/?secret=1', 'https://localhost/#fragment', 'not-a-url']) {
+            assert.throws(() => createKubernetesApiHttpsFactory(origin, {}, true, msg => warnings.push(msg)), { code: 'invalid' });
+        }
+        assert.throws(() => createKubernetesApiHttpsFactory('https://localhost', {},
+            'true' as unknown as boolean, msg => warnings.push(msg)), { code: 'invalid' });
+        assert.deepEqual(warnings, []);
+    });
+
+    it('preserves paired client authentication with the scoped exception', async () => {
+        await mutualFixture(async f => {
+            const warnings: string[] = [];
+            await apiAttempt(createKubernetesApiHttpsFactory(f.origin, {
+                clientCertificate: f.clientCertificate, clientKey: f.clientKey
+            }, true, msg => warnings.push(msg)), true);
+            assert.equal(f.requests(), 1);
+            assert.deepEqual(f.identities(), ['fixture-client']);
+            assert.equal(warnings.length, 1);
+        });
     });
 });
