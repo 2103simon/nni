@@ -14,6 +14,8 @@ import { describe, it } from 'mocha';
 
 import { BoundedJsonBody } from '../../common/httpBoundedJson';
 import { HttpOperationBudget } from '../../common/httpOperationBudget';
+import { ownedJsonExchangeGet } from '../../common/httpOwnedJsonGet';
+import { TransportResourceGate } from '../../common/httpResourceGate';
 import { createProxyHttpsExchange, ProxyHttpsTrust } from '../../common/httpProxyHttps';
 
 const authorization = 'Basic ' + Buffer.from('fixture:synthetic-secret').toString('base64');
@@ -29,7 +31,9 @@ interface Fixture {
 
 async function fixture(
     secureProxy: boolean, rejectConnect: boolean, wrongTargetName: boolean,
-    test: (fixture: Fixture) => Promise<void>
+    test: (fixture: Fixture) => Promise<void>,
+    bodyMode: 'normal' | 'oversized' | 'stall' | 'encoding' = 'normal',
+    onConnect?: () => void
 ): Promise<void> {
     const dir = mkdtempSync(join(tmpdir(), 'nni-proxy-connect-'));
     const sockets = new Set<Duplex>();
@@ -55,7 +59,16 @@ async function fixture(
             targetHeaders.push(req.headers['proxy-authorization']);
             assert.equal(req.method, 'GET');
             assert.equal(req.url, '/resource');
-            res.end('{"ok":true}');
+            if (bodyMode === 'stall') {
+                res.write('{"ok":');
+            } else if (bodyMode === 'oversized') {
+                res.end(JSON.stringify({ value: 'x'.repeat(64) }));
+            } else if (bodyMode === 'encoding') {
+                res.setHeader('content-encoding', 'gzip');
+                res.end('not-decoded');
+            } else {
+                res.end('{"ok":true}');
+            }
         });
         target.on('connection', (socket: Socket) => track(socket));
         await new Promise<void>(resolve => target.listen(0, '127.0.0.1', resolve));
@@ -65,6 +78,10 @@ async function fixture(
         proxy.on('connect', (req: IncomingMessage, downstream: Duplex, head: Buffer) => {
             track(downstream);
             proxyHeaders.push(req.headers['proxy-authorization']);
+            if (onConnect !== undefined) {
+                onConnect();
+                return;
+            }
             if (rejectConnect || req.url !== '127.0.0.1:' + port || req.headers['proxy-authorization'] !== authorization) {
                 downstream.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
                 return;
@@ -193,5 +210,156 @@ describe('HTTP verified proxy CONNECT', () => {
         } finally {
             budget.close();
         }
+    });
+});
+
+function resources(): TransportResourceGate {
+    return new TransportResourceGate({ exchanges: 1, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+}
+
+function empty(gate: TransportResourceGate): void {
+    assert.equal(gate.snapshot().reserved.exchanges, 0);
+    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 0);
+    assert.equal(gate.snapshot().waiting, 0);
+}
+
+describe('HTTP owned proxy JSON GET', () => {
+    it('holds the reservation through actual HTTPS proxy exchange cleanup', async () => {
+        await fixture(true, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(2000);
+            let closeCount = 0;
+            try {
+                const result = await ownedJsonExchangeGet(gate, budget, () => {
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                    const exchange = createProxyHttpsExchange(f.origin, f.proxy,
+                        { targetCa: f.targetCa, proxyCa: f.proxyCa }, budget);
+                    return {
+                        get: exchange.get,
+                        destroy: exchange.destroy,
+                        close: async (): Promise<void> => {
+                            assert.equal(gate.snapshot().reserved.exchanges, 1);
+                            await exchange.close();
+                            assert.equal(gate.snapshot().reserved.exchanges, 1);
+                            closeCount++;
+                        }
+                    };
+                }, '/resource', 32, 1000);
+                assert.deepEqual(result, { statusCode: 200, value: { ok: true } });
+                assert.equal(closeCount, 1);
+                assert.deepEqual(f.connectHeaders(), [authorization]);
+                assert.deepEqual(f.targets(), [undefined]);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        });
+    });
+
+    it('sanitizes CONNECT rejection and releases the reservation without fallback', async () => {
+        await fixture(false, true, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(2000);
+            try {
+                await assert.rejects(ownedJsonExchangeGet(gate, budget,
+                    () => createProxyHttpsExchange(f.origin, f.proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1000), { primary: 'operation-failed', failedOwners: 0 });
+                assert.deepEqual(f.connectHeaders(), [authorization]);
+                assert.deepEqual(f.targets(), []);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        });
+    });
+
+    it('bounds actual tunneled response bytes and destroys the exchange', async () => {
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(2000);
+            try {
+                await assert.rejects(ownedJsonExchangeGet(gate, budget,
+                    () => createProxyHttpsExchange(f.origin, f.proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1000), { primary: 'body-limit', failedOwners: 0 });
+                assert.deepEqual(f.targets(), [undefined]);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        }, 'oversized');
+    });
+
+    it('disposes an unsupported encoding before tunneled response handoff', async () => {
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(2000);
+            try {
+                await assert.rejects(ownedJsonExchangeGet(gate, budget,
+                    () => createProxyHttpsExchange(f.origin, f.proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1000), { primary: 'operation-failed', failedOwners: 0 });
+                assert.deepEqual(f.targets(), [undefined]);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        }, 'encoding');
+    });
+
+    it('cancels while CONNECT is waiting for its response without leaking a permit', async () => {
+        const caller = new AbortController();
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(2000, undefined, caller.signal);
+            try {
+                await assert.rejects(ownedJsonExchangeGet(gate, budget,
+                    () => createProxyHttpsExchange(f.origin, f.proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1000), { primary: 'cancelled', failedOwners: 0 });
+                assert.deepEqual(f.connectHeaders(), [authorization]);
+                assert.deepEqual(f.targets(), []);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        }, 'normal', () => caller.abort('synthetic-secret'));
+    });
+
+    it('aborts an unfinished tunneled body at the operation deadline', async () => {
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(750);
+            try {
+                await assert.rejects(ownedJsonExchangeGet(gate, budget,
+                    () => createProxyHttpsExchange(f.origin, f.proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1000), { primary: 'deadline', failedOwners: 0 });
+                assert.deepEqual(f.targets(), [undefined]);
+                empty(gate);
+            } finally {
+                budget.close();
+            }
+        }, 'stall');
+    });
+
+    it('cancels a queued proxy exchange before factory construction', async () => {
+        const gate = resources();
+        const hold = await gate.acquire({ exchanges: 1 });
+        const caller = new AbortController();
+        const budget = new HttpOperationBudget(2000, undefined, caller.signal);
+        let created = 0;
+        try {
+            const waiting = assert.rejects(ownedJsonExchangeGet(gate, budget, () => {
+                created++;
+                throw new Error('unexpected factory');
+            }, '/resource', 32, 1000), { primary: 'cancelled', failedOwners: 0 });
+            assert.equal(gate.snapshot().waiting, 1);
+            caller.abort();
+            await waiting;
+            assert.equal(created, 0);
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+        } finally {
+            hold.release();
+            budget.close();
+        }
+        empty(gate);
     });
 });
