@@ -981,3 +981,118 @@ describe('HTTP concurrent same-origin scoped direct phase isolation', () => {
         await sameOriginScopedIsolation(false);
     });
 });
+
+
+async function mixedTrustIsolation(wrongIdentity: boolean): Promise<void> {
+    const gate = new TransportResourceGate({ exchanges: 2, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+    let notify!: () => void;
+    const arrived = new Promise<void>(resolve => { notify = resolve; });
+    let finishScoped: (() => void) | undefined;
+    const paths: string[] = [];
+    await fixture('IP:127.0.0.1', async f => {
+        const warnings: string[] = [];
+        const factory = createKubernetesApiHttpsFactory(f.origin, {}, true, msg => warnings.push(msg));
+        const scopedBudget = new HttpOperationBudget(3500);
+        const verifiedBudget = new HttpOperationBudget(2500);
+        let scopedClient: Client | undefined;
+        const scoped = ownedPhasedKubernetesApiJsonGet(gate, scopedBudget, (parent, phase) => {
+            scopedClient = factory(parent, phase);
+            return scopedClient;
+        }, '/scoped', 32, 1000, { ...phaseLimits, headers: 2500 });
+        void scoped.catch(() => {});
+        try {
+            await Promise.race([arrived, scoped.then(() => { throw new Error('unexpected early completion'); })]);
+            assert.ok(scopedClient && finishScoped);
+            const trust = wrongIdentity ? { ca: f.ca, serverName: 'wrong.invalid' } : {};
+            await assert.rejects(ownedPhasedDirectJsonGet(gate, verifiedBudget, f.origin, trust,
+                '/verified', 32, 1000), { primary: 'operation-failed', failedOwners: 0 });
+            assert.deepEqual(paths, ['/scoped']);
+            assert.equal(scopedClient.destroyed, false);
+            assert.equal(pendingDirectHttpsSockets(scopedClient), 1);
+            assert.equal(scopedBudget.signal.aborted, false);
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+            assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+            finishScoped();
+            assert.deepEqual(await scoped, { statusCode: 200, value: { ok: true } });
+            assert.equal(pendingDirectHttpsSockets(scopedClient), 0);
+            assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+            phaseEmpty(gate);
+        } finally {
+            scopedBudget.close();
+            verifiedBudget.close();
+            await Promise.allSettled([scoped]);
+            await scopedClient?.destroy();
+        }
+    }, (req, res) => {
+        paths.push(req.url ?? '');
+        if (req.url === '/scoped') {
+            finishScoped = () => res.end('{"ok":true}');
+            notify();
+        } else {
+            res.end('{"ok":true}');
+        }
+    });
+}
+
+describe('HTTP concurrent verified and scoped direct phase isolation', () => {
+    it('rejects an untrusted verified peer while the scoped exception remains active', async () => {
+        await mixedTrustIsolation(false);
+    });
+
+    it('rejects a wrong verified identity while the scoped exception remains active', async () => {
+        await mixedTrustIsolation(true);
+    });
+
+    it('keeps a trusted verified exchange active after scoped caller cancellation', async () => {
+        const gate = new TransportResourceGate({ exchanges: 2, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64 });
+        const caller = new AbortController();
+        let notify!: () => void;
+        const arrived = new Promise<void>(resolve => { notify = resolve; });
+        let finishVerified: (() => void) | undefined;
+        const paths: string[] = [];
+        await fixture('IP:127.0.0.1', async f => {
+            const warnings: string[] = [];
+            const factory = createKubernetesApiHttpsFactory(f.origin, {}, true, msg => warnings.push(msg));
+            const verifiedBudget = new HttpOperationBudget(3500);
+            const scopedBudget = new HttpOperationBudget(2500, undefined, caller.signal);
+            let scopedClient: Client | undefined;
+            const verified = ownedPhasedDirectJsonGet(gate, verifiedBudget, f.origin, { ca: f.ca },
+                '/verified', 32, 1000, { ...phaseLimits, headers: 2500 });
+            void verified.catch(() => {});
+            try {
+                await Promise.race([arrived, verified.then(() => { throw new Error('unexpected early completion'); })]);
+                assert.ok(finishVerified);
+                await assert.rejects(ownedPhasedKubernetesApiJsonGet(gate, scopedBudget, (parent, phase) => {
+                    scopedClient = factory(parent, phase);
+                    return scopedClient;
+                }, '/scoped', 32, 1000), { primary: 'cancelled', failedOwners: 0 });
+                assert.ok(scopedClient);
+                assert.equal(scopedClient.destroyed, true);
+                assert.equal(pendingDirectHttpsSockets(scopedClient), 0);
+                assert.equal(verifiedBudget.signal.aborted, false);
+                assert.deepEqual(paths, ['/verified', '/scoped']);
+                assert.equal(gate.snapshot().reserved.exchanges, 1);
+                assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                finishVerified();
+                assert.deepEqual(await verified, { statusCode: 200, value: { ok: true } });
+                assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+                phaseEmpty(gate);
+            } finally {
+                verifiedBudget.close();
+                scopedBudget.close();
+                await Promise.allSettled([verified]);
+                await scopedClient?.destroy();
+            }
+        }, (req, res) => {
+            paths.push(req.url ?? '');
+            if (req.url === '/verified') {
+                finishVerified = () => res.end('{"ok":true}');
+                notify();
+            } else if (req.url === '/scoped') {
+                caller.abort('synthetic-secret');
+            } else {
+                res.writeHead(404).end();
+            }
+        });
+    });
+});
