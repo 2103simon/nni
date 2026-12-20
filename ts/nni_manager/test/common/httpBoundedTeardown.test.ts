@@ -175,4 +175,65 @@ describe('HTTP bounded teardown', () => {
         }), (error: unknown) => error instanceof HttpOperationFailure && error.primary === 'operation-failed' &&
             error.failedOwners === 0 && error.cause === undefined && !error.message.includes('synthetic-secret'));
     });
+
+    it('accepts only the explicitly supplied abort marker after actual close and dispatcher settlement', async () => {
+        const resources = gate();
+        const registry = new ResponseOwnershipRegistry();
+        const done = deferred();
+        let marker: Error | null | undefined;
+        let finishDestroy!: () => void;
+        const body = new Readable({
+            read() {},
+            destroy(error, callback) {
+                marker = error;
+                finishDestroy = () => callback(error);
+            }
+        });
+        const owner = registry.register(await resources.acquire({ exchanges: 1 }),
+            boundedResponseTeardown(() => body, { close: async () => {}, destroy: () => done.promise }, 1000, true));
+        const closing = owner.abort();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.ok(marker instanceof Error);
+        assert.equal(body.closed, false);
+        assert.equal(resources.snapshot().reserved.exchanges, 1);
+        finishDestroy();
+        await new Promise<void>(resolve => setImmediate(resolve));
+        assert.equal(body.closed, true);
+        assert.equal(resources.snapshot().reserved.exchanges, 1);
+        done.resolve();
+        await closing;
+        assert.equal(resources.snapshot().reserved.exchanges, 0);
+        await registry.close();
+    });
+
+    it('rejects a different stream error even with the exact abort marker message', async () => {
+        const resources = gate();
+        const registry = new ResponseOwnershipRegistry();
+        const body = new Readable({
+            read() {},
+            destroy(error, callback) { callback(new Error(error?.message)); }
+        });
+        const owner = registry.register(await resources.acquire({ exchanges: 1 }),
+            boundedResponseTeardown(() => body, dispatcher([]), 1000, true));
+        await assert.rejects(owner.abort(), { code: 'cleanup-failed', failedOwners: 1 });
+        assert.equal(body.closed, true);
+        assert.equal(resources.snapshot().reserved.exchanges, 1);
+        await assert.rejects(registry.close(), { code: 'cleanup-failed', failedOwners: 1 });
+    });
+
+    it('retains the lease if dispatcher destruction fails despite the expected abort marker', async () => {
+        const resources = gate();
+        const registry = new ResponseOwnershipRegistry();
+        const body = new Readable({ read() {} });
+        const owner = registry.register(await resources.acquire({ exchanges: 1 }),
+            boundedResponseTeardown(() => body, {
+                close: async () => {},
+                destroy: async () => { throw new Error('synthetic-secret'); }
+            }, 1000, true));
+        await assert.rejects(owner.abort(), { code: 'cleanup-failed', failedOwners: 1 });
+        assert.equal(body.closed, true);
+        assert.equal(resources.snapshot().reserved.exchanges, 1);
+        await assert.rejects(registry.close(), { code: 'cleanup-failed', failedOwners: 1 });
+    });
 });
