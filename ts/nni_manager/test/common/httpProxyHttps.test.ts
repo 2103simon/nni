@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createServer as createHttpServer, IncomingMessage } from 'node:http';
+import { createServer as createHttpServer, IncomingMessage, ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { AddressInfo, connect, createServer as createTcpServer, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -41,7 +41,8 @@ async function fixture(
     test: (fixture: Fixture) => Promise<void>,
     bodyMode: 'normal' | 'oversized' | 'stall' | 'encoding' | 'headers' = 'normal',
     onConnect?: () => void,
-    mutual = false
+    mutual = false,
+    onTarget?: (response: ServerResponse, count: number) => void
 ): Promise<void> {
     const dir = mkdtempSync(join(tmpdir(), 'nni-proxy-connect-'));
     const sockets = new Set<Duplex>();
@@ -78,6 +79,10 @@ async function fixture(
             targetHeaders.push(req.headers['proxy-authorization']);
             assert.equal(req.method, 'GET');
             assert.equal(req.url, '/resource');
+            if (onTarget !== undefined) {
+                onTarget(res, targetHeaders.length);
+                return;
+            }
             if (bodyMode === 'headers') {
                 return; // Hold final destination headers until cancellation.
             }
@@ -1186,4 +1191,155 @@ describe('HTTP scoped Kubernetes API proxy active phases', () => {
     it('classifies stalled scoped response body as body idle timeout', async () => { await scopedProxyPhaseFixture(false, 'body'); });
     it('preserves parent deadline during incomplete scoped HTTPS CONNECT', async () => { await scopedProxyPhaseFixture(true, 'deadline'); });
     it('preserves caller cancellation during incomplete scoped HTTPS CONNECT', async () => { await scopedProxyPhaseFixture(true, 'cancel'); });
+});
+
+
+async function concurrentProxyPhaseIsolation(
+    secureProxy: boolean, mode: 'cancel' | 'headers' | 'mixed'
+): Promise<void> {
+    const gate = new TransportResourceGate({
+        exchanges: 2, azureBytes: 64, kubeRequestBytes: 64, kubeResponseBytes: 64
+    });
+    const caller = new AbortController();
+    const warnings: string[] = [];
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const firstArrived = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const secondArrived = new Promise<void>(resolve => { releaseSecond = resolve; });
+    let survivorResponse: ServerResponse | undefined;
+    await fixture(secureProxy, false, true, async f => {
+        const trust = { targetCa: f.targetCa, proxyCa: secureProxy ? f.proxyCa : undefined };
+        const scoped = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, trust, true,
+            message => warnings.push(message));
+        const firstBudget = new HttpOperationBudget(4200);
+        const secondBudget = new HttpOperationBudget(3500, undefined, caller.signal);
+        let survivor: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        let failing: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        let first: Promise<unknown> | undefined;
+        let second: Promise<unknown> | undefined;
+        let survivorFinished = 0;
+        let failingFinished = 0;
+        const closed = { constructed: 2, pending: 0, allClosed: true, distinct: true };
+        const active = { constructed: 2, pending: 2, allClosed: false, distinct: true };
+        const reserved = (n: number): void => {
+            assert.equal(gate.snapshot().reserved.exchanges, n);
+            assert.equal(gate.snapshot().reserved.kubeResponseBytes, n * 32);
+            assert.equal(gate.snapshot().waiting, 0);
+        };
+        const wrap = (
+            factory: ReturnType<typeof createKubernetesApiProxyHttpsFactory>, failingSide: boolean
+        ): ReturnType<typeof createKubernetesApiProxyHttpsFactory> => (parent, phase) => {
+            assert.ok(phase);
+            assert.equal(parent, failingSide ? secondBudget : firstBudget);
+            reserved(failingSide ? 2 : 1);
+            if (failingSide) {
+                assert.ok(survivor);
+                assert.deepEqual(proxyHttpsSocketSnapshot(survivor), active);
+            }
+            const exchange = factory(parent, phase);
+            if (failingSide) {
+                failing = exchange;
+                assert.notEqual(failing, survivor);
+            } else {
+                survivor = exchange;
+            }
+            const finish = async (abort: boolean): Promise<void> => {
+                if (failingSide) {
+                    failingFinished++;
+                    assert.equal(abort, true);
+                    reserved(2);
+                    assert.deepEqual(proxyHttpsSocketSnapshot(survivor!), active);
+                } else {
+                    survivorFinished++;
+                    assert.equal(abort, false);
+                    reserved(1);
+                }
+                await (abort ? exchange.destroy() : exchange.close());
+                assert.deepEqual(proxyHttpsSocketSnapshot(exchange), closed);
+                reserved(failingSide ? 2 : 1);
+                if (failingSide) {
+                    assert.deepEqual(proxyHttpsSocketSnapshot(survivor!), active);
+                }
+            };
+            return { get: exchange.get, close: () => finish(false), destroy: () => finish(true) };
+        };
+        try {
+            first = ownedPhasedKubernetesApiProxyJsonGet(gate, firstBudget, wrap(scoped, false),
+                '/resource', 32, 1500, { connect: 1500, headers: 3500, bodyIdle: 1000 });
+            await Promise.race([firstArrived, first.then(() => {
+                throw new Error('survivor settled before fixture release');
+            })]);
+            reserved(1);
+            assert.deepEqual(proxyHttpsSocketSnapshot(survivor!), active);
+            const factory: ReturnType<typeof createKubernetesApiProxyHttpsFactory> = mode === 'mixed' ?
+                (parent, phase) => createProxyHttpsExchange(f.origin, f.proxy, trust, parent, phase) : scoped;
+            const limits = { connect: 1500, headers: mode === 'headers' ? 1000 : 2000, bodyIdle: 1000 };
+            second = mode === 'mixed' ?
+                ownedPhasedProxyJsonGet(gate, secondBudget, wrap(factory, true), '/resource', 32, 1500, limits) :
+                ownedPhasedKubernetesApiProxyJsonGet(gate, secondBudget, wrap(factory, true), '/resource', 32, 1500, limits);
+            const rejected = assert.rejects(second, (error: unknown) => {
+                assert.ok(error instanceof Error);
+                const e = error as Error & { primary?: string; failedOwners?: number };
+                assert.equal(e.primary, mode === 'cancel' ? 'cancelled' :
+                    mode === 'headers' ? 'headers-timeout' : 'operation-failed');
+                assert.equal(e.failedOwners, 0);
+                assert.equal(error.cause, undefined);
+                assert.ok(!error.message.includes('synthetic-secret'));
+                return true;
+            });
+            void rejected.catch(() => undefined);
+            if (mode !== 'mixed') {
+                await Promise.race([secondArrived, second.then(() => {
+                    throw new Error('second exchange settled before fixture arrival');
+                })]);
+                reserved(2);
+                assert.deepEqual(proxyHttpsSocketSnapshot(failing!), active);
+                if (mode === 'cancel') {
+                    caller.abort('synthetic-secret');
+                }
+            }
+            await rejected;
+            reserved(1);
+            assert.equal(failingFinished, 1);
+            assert.equal(survivorFinished, 0);
+            assert.deepEqual(proxyHttpsSocketSnapshot(failing!), closed);
+            assert.deepEqual(proxyHttpsSocketSnapshot(survivor!), active);
+            assert.ok(survivorResponse);
+            survivorResponse.end('{"ok":true}');
+            assert.deepEqual(await first, { statusCode: 200, value: { ok: true } });
+            assert.equal(survivorFinished, 1);
+            assert.deepEqual(proxyHttpsSocketSnapshot(survivor!), closed);
+            assert.deepEqual(warnings, ['Kubernetes API TLS certificate verification explicitly disabled']);
+            assert.deepEqual(f.connectHeaders(), [authorization, authorization]);
+            assert.deepEqual(f.targets(), mode === 'mixed' ? [undefined] : [undefined, undefined]);
+            empty(gate);
+        } finally {
+            firstBudget.close();
+            secondBudget.close();
+            await Promise.allSettled([first, second]);
+            await Promise.allSettled([survivor?.destroy(), failing?.destroy()]);
+        }
+    }, 'normal', undefined, false, (response, count) => {
+        if (count === 1) {
+            survivorResponse = response;
+            releaseFirst();
+        } else if (count === 2) {
+            releaseSecond();
+        }
+    });
+}
+
+describe('HTTP concurrent proxy phase isolation', () => {
+    it('isolates caller cancellation in shared scoped HTTP proxy factory', async () => {
+        await concurrentProxyPhaseIsolation(false, 'cancel');
+    });
+    it('isolates headers timeout in shared scoped HTTPS proxy factory', async () => {
+        await concurrentProxyPhaseIsolation(true, 'headers');
+    });
+    it('isolates verified target rejection from scoped HTTP proxy success', async () => {
+        await concurrentProxyPhaseIsolation(false, 'mixed');
+    });
+    it('isolates verified target rejection from scoped HTTPS proxy success', async () => {
+        await concurrentProxyPhaseIsolation(true, 'mixed');
+    });
 });
