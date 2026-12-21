@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer as createHttpServer, IncomingMessage } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import { AddressInfo, connect, Socket } from 'node:net';
+import { AddressInfo, connect, createServer as createTcpServer, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Duplex } from 'node:stream';
@@ -17,7 +17,7 @@ import { BoundedJsonBody } from '../../common/httpBoundedJson';
 import { HttpOperationBudget } from '../../common/httpOperationBudget';
 import { ownedJsonExchangeGet } from '../../common/httpOwnedJsonGet';
 import { TransportResourceGate } from '../../common/httpResourceGate';
-import { createKubernetesApiProxyHttpsFactory, createProxyHttpsExchange, ProxyHttpsTrust } from '../../common/httpProxyHttps';
+import { createKubernetesApiProxyHttpsFactory, createProxyHttpsExchange, proxyHttpsSocketSnapshot, ProxyHttpsTrust } from '../../common/httpProxyHttps';
 
 const authorization = 'Basic ' + Buffer.from('fixture:synthetic-secret').toString('base64');
 
@@ -608,5 +608,292 @@ describe('HTTP scoped Kubernetes API TLS through CONNECT', () => {
                 budget.close();
             }
         }, 'normal', () => caller.abort('synthetic-secret'));
+    });
+});
+
+async function productionSuccess(secureProxy: boolean): Promise<void> {
+    await fixture(secureProxy, false, false, async f => {
+        const gate = resources();
+        const budget = new HttpOperationBudget(3000);
+        let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        try {
+            const result = await ownedJsonExchangeGet(gate, budget, () => {
+                exchange = createProxyHttpsExchange(f.origin, f.proxy,
+                    { targetCa: f.targetCa, proxyCa: secureProxy ? f.proxyCa : undefined }, budget);
+                return {
+                    get: exchange.get, destroy: exchange.destroy,
+                    close: async (): Promise<void> => {
+                        await exchange!.close();
+                        assert.equal(gate.snapshot().reserved.exchanges, 1);
+                        assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+                            { constructed: 2, pending: 0, allClosed: true, distinct: true });
+                    }
+                };
+            }, '/resource', 32, 1500);
+            assert.deepEqual(result, { statusCode: 200, value: { ok: true } });
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+            empty(gate);
+        } finally {
+            budget.close();
+            await exchange?.destroy();
+        }
+    });
+}
+
+async function productionStall(stage: 'proxy-tls' | 'http-target' | 'https-target', deadline: boolean): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'nni-owned-connect-prototype-'));
+    const sockets = new Set<Duplex>();
+    const caller = new AbortController();
+    const gate = resources();
+    let hello = false;
+    let connects = 0;
+    let targetCount = 0;
+    let proxyCount = 0;
+    let proxy: ReturnType<typeof createTcpServer> | undefined;
+    let budget: HttpOperationBudget | undefined;
+    let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+    const track = (socket: Duplex): void => {
+        sockets.add(socket);
+        socket.on('error', () => {});
+        socket.once('close', () => sockets.delete(socket));
+    };
+    const stall = (socket: Socket): void => {
+        socket.on('data', chunk => {
+            if (!hello) {
+                hello = chunk.length > 0 && chunk[0] === 22;
+                assert.ok(hello);
+                if (!deadline) {
+                    caller.abort('synthetic-secret');
+                }
+            }
+        });
+    };
+    const target = createTcpServer(socket => {
+        targetCount++;
+        track(socket);
+        stall(socket);
+    });
+    try {
+        await new Promise<void>(resolve => target.listen(0, '127.0.0.1', resolve));
+        const port = (target.address() as AddressInfo).port;
+        const origin = 'https://127.0.0.1:' + port;
+        let proxyCa: string | undefined;
+        if (stage === 'proxy-tls') {
+            proxy = createTcpServer(stall);
+        } else {
+            let pair: { cert: string; key: string } | undefined;
+            if (stage === 'https-target') {
+                const key = join(dir, 'proxy.key.pem');
+                const cert = join(dir, 'proxy.cert.pem');
+                execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-days', '2', '-subj', '/CN=proxy', '-addext', 'subjectAltName=IP:127.0.0.1',
+                    '-keyout', key, '-out', cert], { timeout: 10000, stdio: 'pipe' });
+                pair = { key: readFileSync(key, 'utf8'), cert: readFileSync(cert, 'utf8') };
+                proxyCa = pair.cert;
+            }
+            const server = pair ? createHttpsServer(pair) : createHttpServer();
+            server.on('connect', (req: IncomingMessage, downstream: Duplex, head: Buffer) => {
+                connects++;
+                assert.equal(req.url, new URL(origin).host);
+                assert.equal(req.headers['proxy-authorization'], authorization);
+                assert.equal(head.length, 0);
+                track(downstream);
+                const upstream = connect(port, '127.0.0.1');
+                track(upstream);
+                upstream.once('connect', () => {
+                    downstream.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+                    downstream.pipe(upstream);
+                    upstream.pipe(downstream);
+                });
+            });
+            proxy = server;
+        }
+        proxy.on('connection', (socket: Socket) => { proxyCount++; track(socket); });
+        await new Promise<void>(resolve => proxy!.listen(0, '127.0.0.1', resolve));
+        const proxyUrl = (stage === 'http-target' ? 'http:' : 'https:') +
+            '//fixture:synthetic-secret@127.0.0.1:' + (proxy.address() as AddressInfo).port;
+        const parent = new HttpOperationBudget(deadline ? 1000 : 3000, undefined, caller.signal);
+        budget = parent;
+        await assert.rejects(ownedJsonExchangeGet(gate, parent, () => {
+            exchange = createProxyHttpsExchange(origin, proxyUrl, { proxyCa }, parent);
+            return {
+                get: exchange.get, close: exchange.close,
+                destroy: async (): Promise<void> => {
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    await exchange!.destroy();
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+                        { constructed: stage === 'proxy-tls' ? 1 : 2, pending: 0, allClosed: true, distinct: true });
+                }
+            };
+        }, '/resource', 32, 1500), { primary: deadline ? 'deadline' : 'cancelled', failedOwners: 0 });
+        assert.ok(hello);
+        assert.equal(proxyCount, 1);
+        assert.equal(targetCount, stage === 'proxy-tls' ? 0 : 1);
+        assert.equal(connects, stage === 'proxy-tls' ? 0 : 1);
+        assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+            { constructed: stage === 'proxy-tls' ? 1 : 2, pending: 0, allClosed: true, distinct: true });
+        empty(gate);
+    } finally {
+        budget?.close();
+        await exchange?.destroy();
+        for (const socket of sockets) {
+            socket.destroy();
+        }
+        try {
+            if (proxy?.listening) {
+                await new Promise<void>(resolve => proxy!.close(() => resolve()));
+            }
+            if (target.listening) {
+                await new Promise<void>(resolve => target.close(() => resolve()));
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }
+}
+
+describe('HTTP production owned CONNECT', () => {
+    it('closes both locally owned sockets on HTTP CONNECT success', async () => { await productionSuccess(false); });
+    it('closes both locally owned sockets on verified HTTPS CONNECT success', async () => { await productionSuccess(true); });
+    it('closes pending proxy TLS before cancellation releases the lease', async () => { await productionStall('proxy-tls', false); });
+    it('closes pending proxy TLS before deadline releases the lease', async () => { await productionStall('proxy-tls', true); });
+    it('closes both sockets before HTTP tunnel TLS cancellation releases the lease', async () => { await productionStall('http-target', false); });
+    it('closes both sockets before HTTP tunnel TLS deadline releases the lease', async () => { await productionStall('http-target', true); });
+    it('closes both sockets before HTTPS tunnel TLS cancellation releases the lease', async () => { await productionStall('https-target', false); });
+    it('closes both sockets before HTTPS tunnel TLS deadline releases the lease', async () => { await productionStall('https-target', true); });
+});
+
+
+// Keep this prototype isolated from production until the remaining public
+// CONNECT error boundaries have been validated with the actual socket owner.
+async function productionConnectBoundary(
+    secureProxy: boolean, mode: 'cancel' | 'deadline' | 'reject'
+): Promise<void> {
+    const gate = resources();
+    const caller = new AbortController();
+    let received = 0;
+    const onConnect = mode === 'reject' ? undefined : (): void => {
+        received++;
+        if (mode === 'cancel') {
+            caller.abort('synthetic-secret');
+        }
+    };
+    await fixture(secureProxy, mode === 'reject', false, async f => {
+        const budget = new HttpOperationBudget(mode === 'deadline' ? 1000 : 3000, undefined, caller.signal);
+        let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        let destroys = 0;
+        const closed = { constructed: 1, pending: 0, allClosed: true, distinct: true };
+        try {
+            await assert.rejects(ownedJsonExchangeGet(gate, budget, () => {
+                exchange = createProxyHttpsExchange(f.origin, f.proxy, {
+                    targetCa: f.targetCa, proxyCa: secureProxy ? f.proxyCa : undefined
+                }, budget);
+                return {
+                    get: exchange.get,
+                    close: async (): Promise<void> => { assert.fail('unexpected successful cleanup'); },
+                    destroy: async (): Promise<void> => {
+                        destroys++;
+                        assert.equal(gate.snapshot().reserved.exchanges, 1);
+                        assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                        await exchange!.destroy();
+                        assert.deepEqual(proxyHttpsSocketSnapshot(exchange!), closed);
+                        assert.equal(gate.snapshot().reserved.exchanges, 1);
+                        assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                    }
+                };
+            }, '/resource', 32, 1500), (error: unknown) => {
+                assert.ok(error instanceof Error);
+                const classified = error as Error & { primary?: string; failedOwners?: number };
+                assert.equal(classified.primary, mode === 'cancel' ? 'cancelled' :
+                    mode === 'deadline' ? 'deadline' : 'operation-failed');
+                assert.equal(classified.failedOwners, 0);
+                assert.ok(!error.message.includes('synthetic-secret'));
+                assert.equal(error.cause, undefined);
+                return true;
+            });
+            assert.equal(destroys, 1);
+            assert.deepEqual(proxyHttpsSocketSnapshot(exchange!), closed);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), []);
+            assert.equal(received, mode === 'reject' ? 0 : 1);
+            empty(gate);
+        } finally {
+            budget.close();
+            await exchange?.destroy();
+        }
+    }, 'normal', onConnect);
+}
+
+describe('HTTP production owned CONNECT response boundaries', () => {
+    it('closes the HTTP proxy socket after incomplete CONNECT cancellation', async () => {
+        await productionConnectBoundary(false, 'cancel');
+    });
+    it('closes the HTTP proxy socket after incomplete CONNECT deadline', async () => {
+        await productionConnectBoundary(false, 'deadline');
+    });
+    it('closes the verified HTTPS proxy socket after incomplete CONNECT cancellation', async () => {
+        await productionConnectBoundary(true, 'cancel');
+    });
+    it('closes the verified HTTPS proxy socket after incomplete CONNECT deadline', async () => {
+        await productionConnectBoundary(true, 'deadline');
+    });
+    it('closes the HTTP proxy socket after CONNECT rejection without fallback', async () => {
+        await productionConnectBoundary(false, 'reject');
+    });
+    it('closes the verified HTTPS proxy socket after CONNECT rejection without fallback', async () => {
+        await productionConnectBoundary(true, 'reject');
+    });
+});
+
+
+describe('HTTP production owned CONNECT authentication boundaries', () => {
+    it('decodes percent-encoded credentials only for CONNECT', async () => {
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(3000);
+            try {
+                const proxy = f.proxy.replace('fixture:synthetic-secret', '%66ixture:synthetic%2Dsecret');
+                assert.deepEqual(await ownedJsonExchangeGet(gate, budget, () =>
+                    createProxyHttpsExchange(f.origin, proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1500), { statusCode: 200, value: { ok: true } });
+                assert.deepEqual(f.connectHeaders(), [authorization]);
+                assert.deepEqual(f.targets(), [undefined]);
+                empty(gate);
+            } finally { budget.close(); }
+        });
+    });
+
+    it('does not send proxy authorization when no username is configured', async () => {
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(3000);
+            try {
+                const proxy = new URL(f.proxy).origin;
+                await assert.rejects(ownedJsonExchangeGet(gate, budget, () =>
+                    createProxyHttpsExchange(f.origin, proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1500), { primary: 'operation-failed', failedOwners: 0 });
+                assert.deepEqual(f.connectHeaders(), [undefined]);
+                assert.deepEqual(f.targets(), []);
+                empty(gate);
+            } finally { budget.close(); }
+        });
+    });
+
+    it('rejects malformed encoded proxy credentials without dispatch or disclosure', async () => {
+        await fixture(false, false, false, async f => {
+            const gate = resources();
+            const budget = new HttpOperationBudget(3000);
+            try {
+                const proxy = f.proxy.replace('fixture:', '%FF:');
+                await assert.rejects(ownedJsonExchangeGet(gate, budget, () =>
+                    createProxyHttpsExchange(f.origin, proxy, { targetCa: f.targetCa }, budget),
+                    '/resource', 32, 1500), { primary: 'operation-failed', failedOwners: 0 });
+                assert.deepEqual(f.connectHeaders(), []);
+                assert.deepEqual(f.targets(), []);
+                empty(gate);
+            } finally { budget.close(); }
+        });
     });
 });

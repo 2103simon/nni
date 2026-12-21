@@ -1,9 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { isIP, Socket } from 'node:net';
 import { checkServerIdentity, createSecureContext, PeerCertificate } from 'node:tls';
-import { Client, Dispatcher, ProxyAgent } from 'undici';
+import { buildConnector, Client, Dispatcher } from 'undici';
 
+import { DirectHttpsSocketOwner } from './httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
 import { selectHttpsProxy } from './httpProxySelection';
 
@@ -18,6 +20,20 @@ export interface ProxyHttpsExchange {
     get(path: string): Promise<Dispatcher.ResponseData>;
     close(): Promise<void>;
     destroy(): Promise<void>;
+}
+
+interface ProxySocketSnapshot {
+    readonly constructed: number;
+    readonly pending: number;
+    readonly allClosed: boolean;
+    readonly distinct: boolean;
+}
+
+const socketSnapshots = new WeakMap<ProxyHttpsExchange, () => ProxySocketSnapshot>();
+
+/** Read-only local ownership proof; never expose sockets, endpoints or credentials. */
+export function proxyHttpsSocketSnapshot(exchange: ProxyHttpsExchange): ProxySocketSnapshot | undefined {
+    return socketSnapshots.get(exchange)?.();
 }
 
 function identity(url: URL): string {
@@ -102,56 +118,143 @@ function createExchange(
     const connectTimeout = budget.phaseTimeout(operationTimeouts.connect);
     const headersTimeout = budget.phaseTimeout(operationTimeouts.headers);
     const bodyTimeout = budget.phaseTimeout(operationTimeouts.bodyIdle);
-    let agent: ProxyAgent;
+    const owner = new DirectHttpsSocketOwner();
+    const seen: Socket[] = [];
+    let proxySocket: Socket | undefined;
+    let targetSocket: Socket | undefined;
+    let targetClient: Client | undefined;
+    let negotiation: Promise<Client> | undefined;
+    let unexpectedHandoff = false;
+    let used = false;
+    let sealed = false;
+    const servername = (url: URL): string | undefined =>
+        isIP(identity(url)) === 0 ? identity(url) : undefined;
+    let proxyClient: Client;
+    let targetConnector: ReturnType<typeof buildConnector>;
+    let proxyAuthorization: string | undefined;
     try {
-        agent = new ProxyAgent({
-            uri: route.proxyUrl,
-            connections: 1,
-            pipelining: 0,
-            allowH2: false,
-            proxyTunnel: true,
-            connectTimeout,
-            headersTimeout,
-            bodyTimeout,
-            clientFactory: (url: URL, options: object): Client =>
-                new Client(url, { ...options, pipelining: 0, headersTimeout, bodyTimeout }),
-            requestTls: {
-                rejectUnauthorized: verifyTarget,
-                allowH2: false,
-                maxCachedSessions: 0,
-                ca: targetCa,
-                cert: targetClientCertificate,
-                key: targetClientKey,
-                checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
-                    checkServerIdentity(identity(target), certificate)
-            },
-            proxyTls: {
-                rejectUnauthorized: true,
-                allowH2: false,
-                maxCachedSessions: 0,
-                ca: proxyCa,
-                checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
-                    checkServerIdentity(identity(proxy), certificate)
+        if (proxy.username) {
+            proxyAuthorization = 'Basic ' + Buffer.from(
+                decodeURIComponent(proxy.username) + ':' + decodeURIComponent(proxy.password)).toString('base64');
+        }
+        const proxyConnector = buildConnector({
+            timeout: connectTimeout, allowH2: false, maxCachedSessions: 0,
+            rejectUnauthorized: true, ca: proxyCa,
+            checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
+                checkServerIdentity(identity(proxy), certificate)
+        });
+        targetConnector = buildConnector({
+            timeout: connectTimeout, allowH2: false, maxCachedSessions: 0,
+            rejectUnauthorized: verifyTarget, ca: targetCa,
+            cert: targetClientCertificate, key: targetClientKey,
+            checkServerIdentity: (_hostname: string, certificate: PeerCertificate): Error | undefined =>
+                checkServerIdentity(identity(target), certificate)
+        });
+        proxyClient = new Client(proxy.origin, {
+            allowH2: false, pipelining: 0, headersTimeout, bodyTimeout,
+            connect: (options: buildConnector.Options, callback: buildConnector.Callback): Socket | void => {
+                if (sealed || proxySocket !== undefined) {
+                    callback(new HttpBudgetError('invalid'), null);
+                    return;
+                }
+                proxySocket = owner.connect(() => proxyConnector({
+                    ...options, host: proxy.host, servername: servername(proxy)
+                }, callback));
+                seen.push(proxySocket);
+                return proxySocket;
             }
         });
     } catch {
         throw new HttpBudgetError('invalid');
     }
-    let used = false;
-    return Object.freeze({
+
+    async function openTarget(): Promise<Client> {
+        const authority = target.port ? target.host : target.hostname + ':443';
+        const headers: Record<string, string> = { host: target.host, 'proxy-connection': 'keep-alive' };
+        if (proxyAuthorization !== undefined) {
+            headers['proxy-authorization'] = proxyAuthorization;
+        }
+        const tunnel = await proxyClient.connect({ path: authority, headers, signal: budget.signal });
+        if (tunnel.socket !== proxySocket || proxySocket === undefined) {
+            // The pinned HTTP/1 CONNECT implementation hands off the original
+            // socket. Fail closed if that contract changes, even if a foreign
+            // socket is destroyed successfully.
+            unexpectedHandoff = true;
+            tunnel.socket.on('error', () => undefined);
+            tunnel.socket.destroy();
+            throw new HttpBudgetError('invalid');
+        }
+        if (sealed || tunnel.statusCode !== 200) {
+            throw new HttpBudgetError('invalid');
+        }
+        budget.remainingMs();
+        const raw = proxySocket;
+        targetClient = new Client(target.origin, {
+            allowH2: false, pipelining: 0,
+            headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle,
+            connect: (options: buildConnector.Options, callback: buildConnector.Callback): Socket | void => {
+                if (sealed || targetSocket !== undefined) {
+                    callback(new HttpBudgetError('invalid'), null);
+                    return;
+                }
+                targetSocket = owner.connect(() => targetConnector({
+                    ...options, host: target.host, servername: servername(target), httpSocket: raw
+                }, callback));
+                seen.push(targetSocket);
+                return targetSocket;
+            }
+        });
+        return targetClient;
+    }
+
+    async function finish(abort: boolean): Promise<void> {
+        sealed = true;
+        const dispatchers = async (destroy: boolean): Promise<void> => {
+            const results = await Promise.allSettled([
+                destroy ? proxyClient.destroy() : proxyClient.close(),
+                destroy ? targetClient?.destroy() : targetClient?.close()
+            ]);
+            if (results.some(result => result.status === 'rejected')) {
+                throw new HttpBudgetError('invalid');
+            }
+        };
+        // Seal before starting cleanup. Wait for the CONNECT continuation as
+        // well as both dispatchers and actual native close events. A late
+        // handoff cannot create another dispatcher after sealing.
+        const results = await Promise.allSettled([
+            owner.finish({ close: () => dispatchers(false), destroy: () => dispatchers(true) }, abort),
+            negotiation?.then(() => undefined, () => undefined)
+        ]);
+        if (unexpectedHandoff || results.some(result => result.status === 'rejected')) {
+            throw new HttpBudgetError('invalid');
+        }
+    }
+
+    const exchange: ProxyHttpsExchange = Object.freeze({
         get: async (path: string): Promise<Dispatcher.ResponseData> => {
-            if (used || !path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path) ||
+            if (sealed || used || !path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path) ||
                 Array.from(path).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
                 throw new HttpBudgetError('invalid');
             }
             budget.remainingMs();
             used = true;
-            // Target parser guards are independent of the operation deadline. Keep
-            // the existing capped CONNECT negotiation bounds until proxy ownership review.
-            return agent.request({ origin: target.origin, path, method: 'GET', idempotent: false,
-                signal: budget.signal, headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle });
+            negotiation = openTarget();
+            const client = await negotiation;
+            budget.remainingMs();
+            if (sealed) {
+                throw new HttpBudgetError('invalid');
+            }
+            // Native destination parser guards remain separate from the
+            // absolute operation deadline; active phase integration is later.
+            return client.request({ path, method: 'GET', idempotent: false, signal: budget.signal,
+                headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle });
         },
-        close: async (): Promise<void> => { await agent.close(); },
-        destroy: async (): Promise<void> => { await agent.destroy(); }
+        close: (): Promise<void> => finish(false),
+        destroy: (): Promise<void> => finish(true)
     });
+    socketSnapshots.set(exchange, () => ({
+        constructed: seen.length, pending: owner.pendingSockets,
+        allClosed: seen.every(socket => socket.closed), distinct: new Set(seen).size === seen.length
+    }));
+    return exchange;
 }
