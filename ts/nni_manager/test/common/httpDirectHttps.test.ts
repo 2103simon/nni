@@ -1096,3 +1096,85 @@ describe('HTTP concurrent verified and scoped direct phase isolation', () => {
         });
     });
 });
+
+
+async function queuedScopedBoundary(cancel: boolean): Promise<void> {
+    await fixture('IP:127.0.0.1', async f => {
+        const gate = phaseGate();
+        const hold = await gate.acquire({ exchanges: 1 });
+        const caller = new AbortController();
+        const budget = new HttpOperationBudget(cancel ? 2000 : 300, undefined, caller.signal);
+        const factory = createKubernetesApiHttpsFactory(f.origin, { ca: f.ca }, false, () => {
+            assert.fail('unexpected warning');
+        });
+        let constructions = 0;
+        const work = ownedPhasedKubernetesApiJsonGet(gate, budget, (parent, phase) => {
+            constructions++;
+            return factory(parent, phase);
+        }, '/', 32, 1000, { ...phaseLimits, connect: 100 });
+        void work.catch(() => {});
+        try {
+            assert.equal(gate.snapshot().waiting, 1);
+            if (cancel) {
+                caller.abort('synthetic-secret');
+            }
+            await assert.rejects(work, { primary: cancel ? 'cancelled' : 'deadline', failedOwners: 0 });
+            assert.equal(constructions, 0);
+            assert.equal(f.requests(), 0);
+            assert.equal(gate.snapshot().waiting, 0);
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+            assert.equal(gate.snapshot().reserved.kubeResponseBytes, 0);
+        } finally {
+            hold.release();
+            budget.close();
+            await Promise.allSettled([work]);
+        }
+        phaseEmpty(gate);
+    });
+}
+
+describe('HTTP actual direct phase boundaries', () => {
+    it('does not construct a scoped client when the parent deadline expires in the queue', async () => {
+        await queuedScopedBoundary(false);
+    });
+
+    it('does not construct a scoped client on caller cancellation in the queue', async () => {
+        await queuedScopedBoundary(true);
+    });
+
+    it('does not treat informational response headers as final headers', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await phasedFailure(f, 'headers-timeout', { ...phaseLimits, headers: 200, bodyIdle: 1000 });
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => { res.writeProcessing(); });
+    });
+
+    it('accepts a final scoped JSON response after informational headers', async () => {
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, { ca: f.ca }, false,
+                () => { assert.fail('unexpected warning'); }));
+            assert.equal(f.requests(), 1);
+        }, (_req, res) => {
+            res.writeProcessing();
+            res.end('{"ok":true}');
+        });
+    });
+
+    it('does not extend the parent deadline with recurring positive scoped body progress', async () => {
+        let chunks = 0;
+        await fixture('IP:127.0.0.1', async f => {
+            await scopedPhaseAttempt(createKubernetesApiHttpsFactory(f.origin, { ca: f.ca }, false,
+                () => { assert.fail('unexpected warning'); }), 'deadline',
+                { ...phaseLimits, bodyIdle: 250 }, 650);
+            assert.equal(f.requests(), 1);
+            assert.ok(chunks >= 2);
+        }, (_req, res) => {
+            res.write('{"ok":');
+            const timer = setInterval(() => {
+                chunks++;
+                res.write(' ');
+            }, 70);
+            res.once('close', () => clearInterval(timer));
+        });
+    });
+});
