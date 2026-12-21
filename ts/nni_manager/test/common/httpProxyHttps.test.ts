@@ -8,6 +8,7 @@ import { createServer as createHttpServer, IncomingMessage, ServerResponse } fro
 import { createServer as createHttpsServer } from 'node:https';
 import { AddressInfo, connect, createServer as createTcpServer, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
+import { performance } from 'node:perf_hooks';
 import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import { TLSSocket } from 'node:tls';
@@ -42,7 +43,8 @@ async function fixture(
     bodyMode: 'normal' | 'oversized' | 'stall' | 'encoding' | 'headers' = 'normal',
     onConnect?: () => void,
     mutual = false,
-    onTarget?: (response: ServerResponse, count: number) => void
+    onTarget?: (response: ServerResponse, count: number) => void,
+    tunnelTiming?: { connectDelay: number; tlsDelay: number; sent: () => void; hello: () => void }
 ): Promise<void> {
     const dir = mkdtempSync(join(tmpdir(), 'nni-proxy-connect-'));
     const sockets = new Set<Duplex>();
@@ -124,12 +126,39 @@ async function fixture(
             const upstream = connect(port, '127.0.0.1');
             track(upstream);
             upstream.once('connect', () => {
-                downstream.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-                if (head.length) {
-                    upstream.write(head);
+                const establish = (): void => {
+                    if (downstream.destroyed || upstream.destroyed) {
+                        return;
+                    }
+                    downstream.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+                    if (head.length) {
+                        upstream.write(head);
+                    }
+                    if (tunnelTiming) {
+                        tunnelTiming.sent();
+                        downstream.once('data', chunk => {
+                            assert.equal(chunk[0], 22);
+                            tunnelTiming.hello();
+                        });
+                        const timer = setTimeout(() => {
+                            if (!downstream.destroyed && !upstream.destroyed) {
+                                upstream.pipe(downstream);
+                            }
+                        }, tunnelTiming.tlsDelay);
+                        downstream.once('close', () => clearTimeout(timer));
+                        upstream.once('close', () => clearTimeout(timer));
+                    } else {
+                        upstream.pipe(downstream);
+                    }
+                    downstream.pipe(upstream);
+                };
+                if (tunnelTiming) {
+                    const timer = setTimeout(establish, tunnelTiming.connectDelay);
+                    downstream.once('close', () => clearTimeout(timer));
+                    upstream.once('close', () => clearTimeout(timer));
+                } else {
+                    establish();
                 }
-                downstream.pipe(upstream);
-                upstream.pipe(downstream);
             });
             downstream.once('close', () => upstream.destroy());
             upstream.once('close', () => downstream.destroy());
@@ -1342,4 +1371,168 @@ describe('HTTP concurrent proxy phase isolation', () => {
     it('isolates verified target rejection from scoped HTTPS proxy success', async () => {
         await concurrentProxyPhaseIsolation(true, 'mixed');
     });
+});
+
+
+async function queuedProxyBoundary(cancel: boolean): Promise<void> {
+    await fixture(true, false, false, async f => {
+        const gate = resources();
+        const hold = await gate.acquire({ exchanges: 1 });
+        const caller = new AbortController();
+        const budget = new HttpOperationBudget(cancel ? 2000 : 300, undefined, caller.signal);
+        const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy,
+            { targetCa: f.targetCa, proxyCa: f.proxyCa }, false, () => assert.fail('unexpected warning'));
+        let constructions = 0;
+        const work = ownedPhasedKubernetesApiProxyJsonGet(gate, budget, (parent, phase) => {
+            constructions++;
+            return factory(parent, phase);
+        }, '/resource', 32, 1500, { connect: 100, headers: 1000, bodyIdle: 1000 });
+        void work.catch(() => undefined);
+        try {
+            assert.equal(gate.snapshot().waiting, 1);
+            if (cancel) {
+                caller.abort('synthetic-secret');
+            }
+            await assert.rejects(work, { primary: cancel ? 'cancelled' : 'deadline', failedOwners: 0 });
+            assert.equal(constructions, 0);
+            assert.deepEqual(f.connectHeaders(), []);
+            assert.deepEqual(f.targets(), []);
+            assert.equal(gate.snapshot().waiting, 0);
+            assert.equal(gate.snapshot().reserved.exchanges, 1);
+            assert.equal(gate.snapshot().reserved.kubeResponseBytes, 0);
+        } finally {
+            hold.release();
+            budget.close();
+            await Promise.allSettled([work]);
+        }
+        empty(gate);
+    });
+}
+
+async function aggregateProxyBoundary(secureProxy: boolean, timeout: boolean): Promise<void> {
+    let tunnelSent = 0;
+    let clientHello = 0;
+    let sentAt = 0;
+    let helloAt = 0;
+    const delay = timeout ? 700 : 150;
+    await fixture(secureProxy, false, false, async f => {
+        const gate = resources();
+        const budget = new HttpOperationBudget(3000);
+        let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        let finished = 0;
+        let start = 0;
+        try {
+            const work = ownedPhasedProxyJsonGet(gate, budget, (parent, phase) => {
+                start = performance.now();
+                exchange = createProxyHttpsExchange(f.origin, f.proxy,
+                    { targetCa: f.targetCa, proxyCa: secureProxy ? f.proxyCa : undefined }, parent, phase);
+                const finish = async (abort: boolean): Promise<void> => {
+                    finished++;
+                    assert.equal(abort, timeout);
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                    await (abort ? exchange!.destroy() : exchange!.close());
+                    assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+                        { constructed: 2, pending: 0, allClosed: true, distinct: true });
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                };
+                return { get: exchange.get, close: () => finish(false), destroy: () => finish(true) };
+            }, '/resource', 32, 1500, { connect: 1200, headers: 1000, bodyIdle: 1000 });
+            if (timeout) {
+                await assert.rejects(work, { primary: 'connect-timeout', failedOwners: 0 });
+            } else {
+                assert.deepEqual(await work, { statusCode: 200, value: { ok: true } });
+            }
+            assert.equal(finished, 1);
+            assert.equal(tunnelSent, 1);
+            assert.equal(clientHello, 1);
+            assert.ok(sentAt - start >= delay - 20);
+            assert.ok(helloAt >= sentAt);
+            assert.ok(helloAt - start < 1200);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), timeout ? [] : [undefined]);
+            empty(gate);
+        } finally {
+            budget.close();
+            await exchange?.destroy();
+        }
+    }, 'normal', undefined, false, undefined, {
+        connectDelay: delay, tlsDelay: delay,
+        sent: () => { tunnelSent++; sentAt = performance.now(); },
+        hello: () => { clientHello++; helloAt = performance.now(); }
+    });
+}
+
+async function responseProxyBoundary(mode: 'informational-timeout' | 'informational-success' | 'progress'): Promise<void> {
+    let chunks = 0;
+    await fixture(true, false, false, async f => {
+        const gate = resources();
+        const budget = new HttpOperationBudget(mode === 'progress' ? 1000 : 3000);
+        const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy,
+            { targetCa: f.targetCa, proxyCa: f.proxyCa }, false, () => assert.fail('unexpected warning'));
+        let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        let finished = 0;
+        try {
+            const work = ownedPhasedKubernetesApiProxyJsonGet(gate, budget, (parent, phase) => {
+                exchange = factory(parent, phase);
+                const finish = async (abort: boolean): Promise<void> => {
+                    finished++;
+                    assert.equal(abort, mode !== 'informational-success');
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                    await (abort ? exchange!.destroy() : exchange!.close());
+                    assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+                        { constructed: 2, pending: 0, allClosed: true, distinct: true });
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                };
+                return { get: exchange.get, close: () => finish(false), destroy: () => finish(true) };
+            }, '/resource', 32, 1500, {
+                connect: 2000, headers: mode === 'informational-timeout' ? 200 : 1000,
+                bodyIdle: mode === 'progress' ? 250 : 1000
+            });
+            if (mode === 'informational-success') {
+                assert.deepEqual(await work, { statusCode: 200, value: { ok: true } });
+            } else {
+                await assert.rejects(work, { primary: mode === 'progress' ? 'deadline' : 'headers-timeout', failedOwners: 0 });
+            }
+            assert.equal(finished, 1);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), [undefined]);
+            if (mode === 'progress') {
+                assert.ok(chunks >= 2 && chunks < 26);
+            }
+            empty(gate);
+        } finally {
+            budget.close();
+            await exchange?.destroy();
+        }
+    }, 'normal', undefined, false, response => {
+        if (mode === 'progress') {
+            response.write('{"ok":');
+            const timer = setInterval(() => {
+                chunks++;
+                response.write(' ');
+            }, 70);
+            response.once('close', () => clearInterval(timer));
+        } else {
+            response.writeProcessing();
+            if (mode === 'informational-success') {
+                response.end('{"ok":true}');
+            }
+        }
+    });
+}
+
+describe('HTTP actual proxy phase boundaries', () => {
+    it('does not construct a scoped proxy exchange when deadline expires in queue', async () => { await queuedProxyBoundary(false); });
+    it('does not construct a scoped proxy exchange on queued cancellation', async () => { await queuedProxyBoundary(true); });
+    it('uses one aggregate connection timer through HTTP CONNECT and destination TLS', async () => { await aggregateProxyBoundary(false, true); });
+    it('uses one aggregate connection timer through HTTPS CONNECT and destination TLS', async () => { await aggregateProxyBoundary(true, true); });
+    it('accepts combined HTTP CONNECT and TLS delays within aggregate limit', async () => { await aggregateProxyBoundary(false, false); });
+    it('accepts combined HTTPS CONNECT and TLS delays within aggregate limit', async () => { await aggregateProxyBoundary(true, false); });
+    it('does not treat tunneled informational headers as final headers', async () => { await responseProxyBoundary('informational-timeout'); });
+    it('accepts final scoped tunneled JSON after informational headers', async () => { await responseProxyBoundary('informational-success'); });
+    it('does not extend parent deadline with recurring tunneled body progress', async () => { await responseProxyBoundary('progress'); });
 });
