@@ -8,6 +8,7 @@ import { boundedResponseTeardown, finishOwnedOperation } from './httpBoundedTear
 import { createDirectHttpsClient, createKubernetesApiHttpsFactory, DirectHttpsTrust, finishDirectHttpsClient } from './httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
 import { HttpPhaseError, HttpPhaseTimer, PhaseLimits } from './httpPhaseTimer';
+import { createKubernetesApiProxyHttpsFactory } from './httpProxyHttps';
 import { ResponseOwnershipRegistry } from './httpResponseOwnership';
 import { TransportResourceGate } from './httpResourceGate';
 
@@ -146,6 +147,21 @@ export async function ownedPhasedProxyJsonGet(
         }
         return factory(budget, phase);
     }, path, byteLimit, teardownMs, limits);
+}
+
+/** Use only the origin-bound Kubernetes API factory. The timer belongs to
+ * the exchange, never to the configuration; proxy verification is mandatory.
+ */
+export async function ownedPhasedKubernetesApiProxyJsonGet(
+    gate: TransportResourceGate,
+    budget: HttpOperationBudget,
+    factory: ReturnType<typeof createKubernetesApiProxyHttpsFactory>,
+    path: string,
+    byteLimit: number,
+    teardownMs: number,
+    limits: PhaseLimits = operationTimeouts
+): Promise<OwnedJsonResponse> {
+    return ownedPhasedProxyJsonGet(gate, budget, factory, path, byteLimit, teardownMs, limits);
 }
 
 async function runOwnedJsonExchangeGet(

@@ -67,7 +67,7 @@ export function createKubernetesApiProxyHttpsFactory(
     trust: ProxyHttpsTrust,
     skipTLSVerify: boolean | undefined,
     warn: (message: string) => void
-): (budget: HttpOperationBudget) => ProxyHttpsExchange {
+): (budget: HttpOperationBudget, phase?: HttpPhaseTimer) => ProxyHttpsExchange {
     const route = selectHttpsProxy(origin, proxyUrl, {});
     if (route.kind !== 'proxy' || (skipTLSVerify !== undefined && typeof skipTLSVerify !== 'boolean')) {
         throw new HttpBudgetError('invalid');
@@ -81,8 +81,8 @@ export function createKubernetesApiProxyHttpsFactory(
         }
         warn('Kubernetes API TLS certificate verification explicitly disabled');
     }
-    return (budget: HttpOperationBudget): ProxyHttpsExchange =>
-        createExchange(target, route.proxyUrl, snapshot, budget, verify);
+    return (budget: HttpOperationBudget, phase?: HttpPhaseTimer): ProxyHttpsExchange =>
+        createExchange(target, route.proxyUrl, snapshot, budget, verify, phase);
 }
 
 function createExchange(

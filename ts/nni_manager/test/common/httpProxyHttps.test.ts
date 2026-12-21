@@ -15,7 +15,7 @@ import { describe, it } from 'mocha';
 
 import { BoundedJsonBody } from '../../common/httpBoundedJson';
 import { HttpOperationBudget } from '../../common/httpOperationBudget';
-import { ownedJsonExchangeGet, ownedPhasedProxyJsonGet } from '../../common/httpOwnedJsonGet';
+import { ownedJsonExchangeGet, ownedPhasedKubernetesApiProxyJsonGet, ownedPhasedProxyJsonGet } from '../../common/httpOwnedJsonGet';
 import { TransportResourceGate } from '../../common/httpResourceGate';
 import { createKubernetesApiProxyHttpsFactory, createProxyHttpsExchange, proxyHttpsSocketSnapshot, ProxyHttpsTrust } from '../../common/httpProxyHttps';
 
@@ -1085,4 +1085,105 @@ describe('HTTP verified proxy active phases', () => {
     it('classifies pending proxy TLS as connect timeout', async () => { await phasedProxyStall('proxy-tls'); });
     it('classifies pending destination TLS through HTTP CONNECT as connect timeout', async () => { await phasedProxyStall('http-target'); });
     it('classifies pending destination TLS through HTTPS CONNECT as connect timeout', async () => { await phasedProxyStall('https-target'); });
+});
+
+
+type ScopedProxyPhaseMode = 'default' | 'exception' | 'target-reject' | 'proxy-reject' | 'mutual' |
+    'connect' | 'headers' | 'body' | 'deadline' | 'cancel';
+
+async function scopedProxyPhaseFixture(secureProxy: boolean, mode: ScopedProxyPhaseMode): Promise<void> {
+    const caller = new AbortController();
+    const gate = resources();
+    const pending = mode === 'connect' || mode === 'deadline' || mode === 'cancel';
+    const successful = mode === 'default' || mode === 'exception' || mode === 'mutual';
+    const targetReached = successful || mode === 'headers' || mode === 'body';
+    const wrongIdentity = mode !== 'default' && mode !== 'mutual' && mode !== 'proxy-reject';
+    let arrived = 0;
+    await fixture(secureProxy, false, wrongIdentity, async f => {
+        const warnings: string[] = [];
+        const optIn = mode !== 'default' && mode !== 'target-reject';
+        const factory = createKubernetesApiProxyHttpsFactory(f.origin, f.proxy, {
+            targetCa: mode === 'mutual' ? f.proxyCa : f.targetCa,
+            proxyCa: secureProxy ? (mode === 'proxy-reject' ? f.targetCa : f.proxyCa) : undefined,
+            targetClientCertificate: mode === 'mutual' ? f.clientCertificate : undefined,
+            targetClientKey: mode === 'mutual' ? f.clientKey : undefined
+        }, mode === 'default' ? undefined : optIn, message => warnings.push(message));
+        const budget = new HttpOperationBudget(mode === 'deadline' ? 500 : 3000, undefined, caller.signal);
+        let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        let finished = 0;
+        const expected = {
+            constructed: pending || mode === 'proxy-reject' ? 1 : 2,
+            pending: 0, allClosed: true, distinct: true
+        };
+        try {
+            const work = ownedPhasedKubernetesApiProxyJsonGet(gate, budget, (parent, phase) => {
+                assert.equal(parent, budget);
+                assert.ok(phase);
+                assert.equal(gate.snapshot().reserved.exchanges, 1);
+                exchange = factory(parent, phase);
+                const finish = async (abort: boolean): Promise<void> => {
+                    finished++;
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                    await (abort ? exchange!.destroy() : exchange!.close());
+                    assert.deepEqual(proxyHttpsSocketSnapshot(exchange!), expected);
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                };
+                return { get: exchange.get, close: () => finish(false), destroy: () => finish(true) };
+            }, '/resource', 32, 1500, {
+                connect: mode === 'connect' ? 600 : 2000,
+                headers: mode === 'headers' ? 200 : 1000,
+                bodyIdle: mode === 'body' ? 200 : 1000
+            });
+            if (successful) {
+                assert.deepEqual(await work, { statusCode: 200, value: { ok: true } });
+            } else {
+                const primary = mode === 'connect' ? 'connect-timeout' : mode === 'headers' ? 'headers-timeout' :
+                    mode === 'body' ? 'body-idle-timeout' : mode === 'cancel' ? 'cancelled' :
+                        mode === 'deadline' ? 'deadline' : 'operation-failed';
+                await assert.rejects(work, (error: unknown) => {
+                    assert.ok(error instanceof Error);
+                    const classified = error as Error & { primary?: string; failedOwners?: number };
+                    assert.equal(classified.primary, primary);
+                    assert.equal(classified.failedOwners, 0);
+                    assert.equal(error.cause, undefined);
+                    assert.ok(!error.message.includes('synthetic-secret'));
+                    return true;
+                });
+            }
+            assert.equal(finished, 1);
+            assert.deepEqual(proxyHttpsSocketSnapshot(exchange!), expected);
+            assert.deepEqual(f.connectHeaders(), mode === 'proxy-reject' ? [] : [authorization]);
+            assert.deepEqual(f.targets(), targetReached ? [undefined] : []);
+            assert.equal(arrived, pending ? 1 : 0);
+            assert.deepEqual(warnings, optIn ? ['Kubernetes API TLS certificate verification explicitly disabled'] : []);
+            if (mode === 'mutual') {
+                assert.deepEqual(f.targetIdentities(), ['fixture-client']);
+                assert.deepEqual(f.proxyIdentities(), ['']);
+            }
+            empty(gate);
+        } finally {
+            budget.close();
+            await exchange?.destroy();
+        }
+    }, mode === 'headers' ? 'headers' : mode === 'body' ? 'stall' : 'normal', pending ? () => {
+        arrived++;
+        if (mode === 'cancel') {
+            caller.abort('synthetic-secret');
+        }
+    } : undefined, mode === 'mutual');
+}
+
+describe('HTTP scoped Kubernetes API proxy active phases', () => {
+    it('requires verified destination TLS by default with active phases', async () => { await scopedProxyPhaseFixture(true, 'default'); });
+    it('allows a bound wrong-identity target exception with active phases', async () => { await scopedProxyPhaseFixture(true, 'exception'); });
+    it('rejects wrong destination identity in the verified scoped factory', async () => { await scopedProxyPhaseFixture(false, 'target-reject'); });
+    it('rejects untrusted HTTPS proxy despite explicit target exception', async () => { await scopedProxyPhaseFixture(true, 'proxy-reject'); });
+    it('retains destination-only mutual TLS with active scoped phases', async () => { await scopedProxyPhaseFixture(true, 'mutual'); });
+    it('classifies incomplete scoped HTTP CONNECT as connect timeout', async () => { await scopedProxyPhaseFixture(false, 'connect'); });
+    it('classifies stalled scoped final headers as headers timeout', async () => { await scopedProxyPhaseFixture(true, 'headers'); });
+    it('classifies stalled scoped response body as body idle timeout', async () => { await scopedProxyPhaseFixture(false, 'body'); });
+    it('preserves parent deadline during incomplete scoped HTTPS CONNECT', async () => { await scopedProxyPhaseFixture(true, 'deadline'); });
+    it('preserves caller cancellation during incomplete scoped HTTPS CONNECT', async () => { await scopedProxyPhaseFixture(true, 'cancel'); });
 });
