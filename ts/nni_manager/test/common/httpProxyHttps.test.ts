@@ -15,7 +15,7 @@ import { describe, it } from 'mocha';
 
 import { BoundedJsonBody } from '../../common/httpBoundedJson';
 import { HttpOperationBudget } from '../../common/httpOperationBudget';
-import { ownedJsonExchangeGet } from '../../common/httpOwnedJsonGet';
+import { ownedJsonExchangeGet, ownedPhasedProxyJsonGet } from '../../common/httpOwnedJsonGet';
 import { TransportResourceGate } from '../../common/httpResourceGate';
 import { createKubernetesApiProxyHttpsFactory, createProxyHttpsExchange, proxyHttpsSocketSnapshot, ProxyHttpsTrust } from '../../common/httpProxyHttps';
 
@@ -39,7 +39,7 @@ interface Fixture {
 async function fixture(
     secureProxy: boolean, rejectConnect: boolean, wrongTargetName: boolean,
     test: (fixture: Fixture) => Promise<void>,
-    bodyMode: 'normal' | 'oversized' | 'stall' | 'encoding' = 'normal',
+    bodyMode: 'normal' | 'oversized' | 'stall' | 'encoding' | 'headers' = 'normal',
     onConnect?: () => void,
     mutual = false
 ): Promise<void> {
@@ -78,6 +78,9 @@ async function fixture(
             targetHeaders.push(req.headers['proxy-authorization']);
             assert.equal(req.method, 'GET');
             assert.equal(req.url, '/resource');
+            if (bodyMode === 'headers') {
+                return; // Hold final destination headers until cancellation.
+            }
             if (bodyMode === 'stall') {
                 res.write('{"ok":');
             } else if (bodyMode === 'oversized') {
@@ -896,4 +899,190 @@ describe('HTTP production owned CONNECT authentication boundaries', () => {
             } finally { budget.close(); }
         });
     });
+});
+
+async function phasedProxyStall(stage: 'proxy-tls' | 'http-target' | 'https-target'): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'nni-owned-connect-prototype-'));
+    const sockets = new Set<Duplex>();
+    const gate = resources();
+    let hello = false;
+    let connects = 0;
+    let targetCount = 0;
+    let proxyCount = 0;
+    let proxy: ReturnType<typeof createTcpServer> | undefined;
+    let budget: HttpOperationBudget | undefined;
+    let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+    const track = (socket: Duplex): void => {
+        sockets.add(socket);
+        socket.on('error', () => {});
+        socket.once('close', () => sockets.delete(socket));
+    };
+    const stall = (socket: Socket): void => {
+        socket.on('data', chunk => {
+            if (!hello) {
+                hello = chunk.length > 0 && chunk[0] === 22;
+                assert.ok(hello);
+            }
+        });
+    };
+    const target = createTcpServer(socket => {
+        targetCount++;
+        track(socket);
+        stall(socket);
+    });
+    try {
+        await new Promise<void>(resolve => target.listen(0, '127.0.0.1', resolve));
+        const port = (target.address() as AddressInfo).port;
+        const origin = 'https://127.0.0.1:' + port;
+        let proxyCa: string | undefined;
+        if (stage === 'proxy-tls') {
+            proxy = createTcpServer(stall);
+        } else {
+            let pair: { cert: string; key: string } | undefined;
+            if (stage === 'https-target') {
+                const key = join(dir, 'proxy.key.pem');
+                const cert = join(dir, 'proxy.cert.pem');
+                execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-days', '2', '-subj', '/CN=proxy', '-addext', 'subjectAltName=IP:127.0.0.1',
+                    '-keyout', key, '-out', cert], { timeout: 10000, stdio: 'pipe' });
+                pair = { key: readFileSync(key, 'utf8'), cert: readFileSync(cert, 'utf8') };
+                proxyCa = pair.cert;
+            }
+            const server = pair ? createHttpsServer(pair) : createHttpServer();
+            server.on('connect', (req: IncomingMessage, downstream: Duplex, head: Buffer) => {
+                connects++;
+                assert.equal(req.url, new URL(origin).host);
+                assert.equal(req.headers['proxy-authorization'], authorization);
+                assert.equal(head.length, 0);
+                track(downstream);
+                const upstream = connect(port, '127.0.0.1');
+                track(upstream);
+                upstream.once('connect', () => {
+                    downstream.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+                    downstream.pipe(upstream);
+                    upstream.pipe(downstream);
+                });
+            });
+            proxy = server;
+        }
+        proxy.on('connection', (socket: Socket) => { proxyCount++; track(socket); });
+        await new Promise<void>(resolve => proxy!.listen(0, '127.0.0.1', resolve));
+        const proxyUrl = (stage === 'http-target' ? 'http:' : 'https:') +
+            '//fixture:synthetic-secret@127.0.0.1:' + (proxy.address() as AddressInfo).port;
+        const parent = new HttpOperationBudget(3000);
+        budget = parent;
+        await assert.rejects(ownedPhasedProxyJsonGet(gate, parent, (operation, phase) => {
+            exchange = createProxyHttpsExchange(origin, proxyUrl, { proxyCa }, operation, phase);
+            return {
+                get: exchange.get, close: exchange.close,
+                destroy: async (): Promise<void> => {
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    await exchange!.destroy();
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+                        { constructed: stage === 'proxy-tls' ? 1 : 2, pending: 0, allClosed: true, distinct: true });
+                }
+            };
+        }, '/resource', 32, 1500, { connect: 600, headers: 1200, bodyIdle: 1200 }),
+        { primary: 'connect-timeout', failedOwners: 0 });
+        assert.ok(hello);
+        assert.equal(proxyCount, 1);
+        assert.equal(targetCount, stage === 'proxy-tls' ? 0 : 1);
+        assert.equal(connects, stage === 'proxy-tls' ? 0 : 1);
+        assert.deepEqual(proxyHttpsSocketSnapshot(exchange!),
+            { constructed: stage === 'proxy-tls' ? 1 : 2, pending: 0, allClosed: true, distinct: true });
+        empty(gate);
+    } finally {
+        budget?.close();
+        await exchange?.destroy();
+        for (const socket of sockets) {
+            socket.destroy();
+        }
+        try {
+            if (proxy?.listening) {
+                await new Promise<void>(resolve => proxy!.close(() => resolve()));
+            }
+            if (target.listening) {
+                await new Promise<void>(resolve => target.close(() => resolve()));
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }
+}
+
+
+
+async function phasedProxyFixture(
+    secureProxy: boolean, mode: 'success' | 'connect' | 'headers' | 'body' | 'deadline' | 'cancel'
+): Promise<void> {
+    const caller = new AbortController();
+    const gate = resources();
+    const pending = mode === 'connect' || mode === 'deadline' || mode === 'cancel';
+    let arrived = 0;
+    await fixture(secureProxy, false, false, async f => {
+        const budget = new HttpOperationBudget(mode === 'deadline' ? 500 : 3000, undefined, caller.signal);
+        let exchange: ReturnType<typeof createProxyHttpsExchange> | undefined;
+        const expected = { constructed: pending ? 1 : 2, pending: 0, allClosed: true, distinct: true };
+        let finished = 0;
+        try {
+            const work = ownedPhasedProxyJsonGet(gate, budget, (parent, phase) => {
+                assert.equal(gate.snapshot().reserved.exchanges, 1);
+                exchange = createProxyHttpsExchange(f.origin, f.proxy, {
+                    targetCa: f.targetCa, proxyCa: secureProxy ? f.proxyCa : undefined
+                }, parent, phase);
+                const finish = async (abort: boolean): Promise<void> => {
+                    finished++;
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                    await (abort ? exchange!.destroy() : exchange!.close());
+                    assert.deepEqual(proxyHttpsSocketSnapshot(exchange!), expected);
+                    assert.equal(gate.snapshot().reserved.exchanges, 1);
+                    assert.equal(gate.snapshot().reserved.kubeResponseBytes, 32);
+                };
+                return { get: exchange.get, close: () => finish(false), destroy: () => finish(true) };
+            }, '/resource', 32, 1500, {
+                connect: mode === 'connect' ? 600 : 2000,
+                headers: mode === 'headers' ? 200 : 1000,
+                bodyIdle: mode === 'body' ? 200 : 1000
+            });
+            if (mode === 'success') {
+                assert.deepEqual(await work, { statusCode: 200, value: { ok: true } });
+            } else {
+                const primary = mode === 'connect' ? 'connect-timeout' : mode === 'headers' ? 'headers-timeout' :
+                    mode === 'body' ? 'body-idle-timeout' : mode === 'cancel' ? 'cancelled' : 'deadline';
+                await assert.rejects(work, { primary, failedOwners: 0 });
+            }
+            assert.equal(finished, 1);
+            assert.deepEqual(proxyHttpsSocketSnapshot(exchange!), expected);
+            assert.deepEqual(f.connectHeaders(), [authorization]);
+            assert.deepEqual(f.targets(), pending ? [] : [undefined]);
+            assert.equal(arrived, pending ? 1 : 0);
+            empty(gate);
+        } finally {
+            budget.close();
+            await exchange?.destroy();
+        }
+    }, mode === 'headers' ? 'headers' : mode === 'body' ? 'stall' : 'normal', pending ? () => {
+        arrived++;
+        if (mode === 'cancel') {
+            caller.abort('synthetic-secret');
+        }
+    } : undefined);
+}
+
+describe('HTTP verified proxy active phases', () => {
+    it('completes HTTP CONNECT and destination response with active phases', async () => { await phasedProxyFixture(false, 'success'); });
+    it('completes verified HTTPS CONNECT and destination response with active phases', async () => { await phasedProxyFixture(true, 'success'); });
+    it('classifies incomplete HTTP CONNECT as connect timeout', async () => { await phasedProxyFixture(false, 'connect'); });
+    it('classifies incomplete HTTPS CONNECT as connect timeout', async () => { await phasedProxyFixture(true, 'connect'); });
+    it('classifies stalled HTTP tunneled final headers as headers timeout', async () => { await phasedProxyFixture(false, 'headers'); });
+    it('classifies stalled HTTPS tunneled final headers as headers timeout', async () => { await phasedProxyFixture(true, 'headers'); });
+    it('classifies stalled HTTP tunneled body as body idle timeout', async () => { await phasedProxyFixture(false, 'body'); });
+    it('classifies stalled HTTPS tunneled body as body idle timeout', async () => { await phasedProxyFixture(true, 'body'); });
+    it('preserves parent deadline during incomplete HTTPS CONNECT', async () => { await phasedProxyFixture(true, 'deadline'); });
+    it('preserves caller cancellation during incomplete HTTPS CONNECT', async () => { await phasedProxyFixture(true, 'cancel'); });
+    it('classifies pending proxy TLS as connect timeout', async () => { await phasedProxyStall('proxy-tls'); });
+    it('classifies pending destination TLS through HTTP CONNECT as connect timeout', async () => { await phasedProxyStall('http-target'); });
+    it('classifies pending destination TLS through HTTPS CONNECT as connect timeout', async () => { await phasedProxyStall('https-target'); });
 });

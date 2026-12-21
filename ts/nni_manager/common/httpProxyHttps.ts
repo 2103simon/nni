@@ -3,10 +3,11 @@
 
 import { isIP, Socket } from 'node:net';
 import { checkServerIdentity, createSecureContext, PeerCertificate } from 'node:tls';
-import { buildConnector, Client, Dispatcher } from 'undici';
+import { buildConnector, Client, Dispatcher, errors } from 'undici';
 
 import { DirectHttpsSocketOwner } from './httpDirectHttps';
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
+import { HttpPhaseError, HttpPhaseTimer } from './httpPhaseTimer';
 import { selectHttpsProxy } from './httpProxySelection';
 
 export interface ProxyHttpsTrust {
@@ -53,9 +54,10 @@ export function createProxyHttpsExchange(
     origin: string,
     proxyUrl: string,
     trust: ProxyHttpsTrust,
-    budget: HttpOperationBudget
+    budget: HttpOperationBudget,
+    phase?: HttpPhaseTimer
 ): ProxyHttpsExchange {
-    return createExchange(origin, proxyUrl, trust, budget, true);
+    return createExchange(origin, proxyUrl, trust, budget, true, phase);
 }
 
 /** Explicit, configuration-bound Kubernetes API exception. Never use for OIDC, Azure or proxy TLS. */
@@ -88,7 +90,8 @@ function createExchange(
     proxyUrl: string,
     trust: ProxyHttpsTrust,
     budget: HttpOperationBudget,
-    verifyTarget: boolean
+    verifyTarget: boolean,
+    phase?: HttpPhaseTimer
 ): ProxyHttpsExchange {
     const route = selectHttpsProxy(origin, proxyUrl, {});
     if (route.kind !== 'proxy') {
@@ -115,9 +118,14 @@ function createExchange(
             throw new HttpBudgetError('invalid');
         }
     }
-    const connectTimeout = budget.phaseTimeout(operationTimeouts.connect);
-    const headersTimeout = budget.phaseTimeout(operationTimeouts.headers);
-    const bodyTimeout = budget.phaseTimeout(operationTimeouts.bodyIdle);
+    budget.remainingMs();
+    // In a phased exchange the aggregate connect timer covers proxy TCP/TLS,
+    // CONNECT negotiation and destination TLS. Native guards remain finite
+    // and independent; preserve the existing caps for unphased callers.
+    const connectTimeout = phase ? operationTimeouts.connect : budget.phaseTimeout(operationTimeouts.connect);
+    const headersTimeout = phase ? operationTimeouts.headers : budget.phaseTimeout(operationTimeouts.headers);
+    const bodyTimeout = phase ? operationTimeouts.bodyIdle : budget.phaseTimeout(operationTimeouts.bodyIdle);
+    const signal = phase?.signal ?? budget.signal;
     const owner = new DirectHttpsSocketOwner();
     const seen: Socket[] = [];
     let proxySocket: Socket | undefined;
@@ -174,7 +182,14 @@ function createExchange(
         if (proxyAuthorization !== undefined) {
             headers['proxy-authorization'] = proxyAuthorization;
         }
-        const tunnel = await proxyClient.connect({ path: authority, headers, signal: budget.signal });
+        phase?.check();
+        const tunnel = await proxyClient.connect({ path: authority, headers, signal })
+            .catch((error: unknown): never => {
+                if (phase && (error instanceof errors.HeadersTimeoutError || error instanceof errors.BodyTimeoutError)) {
+                    throw new HttpPhaseError('connect-timeout');
+                }
+                throw error;
+            });
         if (tunnel.socket !== proxySocket || proxySocket === undefined) {
             // The pinned HTTP/1 CONNECT implementation hands off the original
             // socket. Fail closed if that contract changes, even if a foreign
@@ -188,6 +203,7 @@ function createExchange(
             throw new HttpBudgetError('invalid');
         }
         budget.remainingMs();
+        phase?.check();
         const raw = proxySocket;
         targetClient = new Client(target.origin, {
             allowH2: false, pipelining: 0,
@@ -197,9 +213,22 @@ function createExchange(
                     callback(new HttpBudgetError('invalid'), null);
                     return;
                 }
+                const onConnect: buildConnector.Callback = (...args) => {
+                    if (args[0] === null && phase !== undefined) {
+                        try {
+                            // Only the destination TLS callback completes connect.
+                            phase.connected();
+                        } catch (error) {
+                            args[1].destroy();
+                            callback(error instanceof HttpPhaseError ? error : new HttpBudgetError('invalid'), null);
+                            return;
+                        }
+                    }
+                    callback(...args);
+                };
                 targetSocket = owner.connect(() => targetConnector({
                     ...options, host: target.host, servername: servername(target), httpSocket: raw
-                }, callback));
+                }, phase ? onConnect : callback));
                 seen.push(targetSocket);
                 return targetSocket;
             }
@@ -237,16 +266,18 @@ function createExchange(
                 throw new HttpBudgetError('invalid');
             }
             budget.remainingMs();
+            phase?.check();
             used = true;
             negotiation = openTarget();
             const client = await negotiation;
             budget.remainingMs();
+            phase?.check();
             if (sealed) {
                 throw new HttpBudgetError('invalid');
             }
             // Native destination parser guards remain separate from the
-            // absolute operation deadline; active phase integration is later.
-            return client.request({ path, method: 'GET', idempotent: false, signal: budget.signal,
+            // absolute operation deadline and active phase timer.
+            return client.request({ path, method: 'GET', idempotent: false, signal,
                 headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle });
         },
         close: (): Promise<void> => finish(false),

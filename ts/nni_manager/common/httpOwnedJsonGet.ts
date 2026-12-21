@@ -125,6 +125,29 @@ export async function ownedJsonExchangeGet(
     return runOwnedJsonExchangeGet(gate, budget, createExchange, path, byteLimit, teardownMs);
 }
 
+/**
+ * One reviewed, budget-bound proxy factory per exchange. The connection
+ * phase spans proxy establishment, CONNECT and destination TLS. The factory
+ * must bind the supplied timer to the actual connector and both requests.
+ * Scoped verification exception integration is a separate review gate.
+ */
+export async function ownedPhasedProxyJsonGet(
+    gate: TransportResourceGate,
+    budget: HttpOperationBudget,
+    factory: (parent: HttpOperationBudget, phase: HttpPhaseTimer) => OwnedJsonExchange,
+    path: string,
+    byteLimit: number,
+    teardownMs: number,
+    limits: PhaseLimits = operationTimeouts
+): Promise<OwnedJsonResponse> {
+    return runOwnedJsonExchangeGet(gate, budget, phase => {
+        if (phase === undefined) {
+            throw new HttpBudgetError('invalid');
+        }
+        return factory(budget, phase);
+    }, path, byteLimit, teardownMs, limits);
+}
+
 async function runOwnedJsonExchangeGet(
     gate: TransportResourceGate,
     budget: HttpOperationBudget,
