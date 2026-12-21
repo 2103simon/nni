@@ -1669,6 +1669,7 @@ sys.exit(code)
                     ('undici-review-18-client-h1.js',598,620,'CONNECT upgrade detaches proxy HTTP context before handing off socket','client[kSocket] = null'),
                     ('undici-review-17-client.js',455,479,'destroy without HTTP context can resolve via microtask','queueMicrotask(callback)'),
                     ('undici-review-17-client.js',629,657,'outer client connector arguments and late callback handling; no signal argument here','const connecting = client[kConnector]'),
+                    ('undici-review-17-client.js',709,717,'pending connection cancel hook requires connector to synchronously return a stream; async ProxyAgent connector does not','util.isStream(connecting)'),
                     ('undici-review-13-connect.js',92,102,'TLS wraps existing tunnel socket','socket: httpSocket'),
                     ('undici-review-13-connect.js',146,169,'native timeout and connector callbacks; synchronous socket return','return socket')
                 ]
