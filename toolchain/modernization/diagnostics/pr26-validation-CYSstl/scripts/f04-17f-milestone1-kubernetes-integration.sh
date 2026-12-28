@@ -1205,8 +1205,24 @@ transport_args=compile_args('route-entry-compile')+['common/httpKubernetesConfig
 transport_ok=group('transport-compile',lambda:simple('integrated-transport-compile',transport_args,180))
 new_tree=inventory(work,'stage_inventory');write('integrated-inventory-before.json',new_tree)
 need(all(new_tree.get(k)==v for k,v in accepted.items() if k.startswith('node_modules/')),'integrated dependency inventory differs')
+def current_deployment():
+    raw=safe(deployment_root,'sdk-callsite-probe.mjs').read_bytes()
+    need(sha(raw)==deployment_entries['sdk-callsite-probe.mjs']=='6411c0d0036a312fbf0dcdabd139b34295a3f529daee2b7c26bc3690f0d907ea','deployment probe differs')
+    (run/'sdk-callsite-probe.mjs').write_bytes(raw)
+    command('sdk-callsite-syntax',[node,'--check',run/'sdk-callsite-probe.mjs'],30)
+    scope={**deployment_scope,'run':run,'command':command,'write':write}
+    exec(compile_nodes([next(n for n in deployment_tree.body if isinstance(n,ast.FunctionDef) and n.name=='sdk_callsite')]),scope)
+    result=scope['sdk_callsite']()
+    need(result['qualified']==342 and result['local_qualified']==26 and result['repeated_migration_local']==16 and result['repeated_wrapper_local']==33 and result['repeated_sdk_local']==39,'fresh deployment coverage differs')
+    write('sdk-callsite-summary.json',result)
+    return result
 if transport_ok:
+    group('deployment-wire',current_deployment)
     group('reusable-wire',sdk_multi)
+else:
+    for label in ('deployment-wire','reusable-wire'):
+        groups[label]={'status':'NOT_EXECUTED','reason':'focused compile failed'}
+        write('integration-group-'+label+'.json',groups[label])
 # Replay the actual affected legacy caller wire proof against the new public
 # request-capture implementation. Keep the archived accepted caller source bytes
 # and original validator exactly; the changed transport is genuinely executed.
