@@ -883,6 +883,14 @@ console.log(JSON.stringify(hits));
     if RESULT["stages"]["verified-previous-toolchain"]["status"]=="PASS":
         for label,version in (("arborist9","9.9.4"),("arborist10","10.0.5")):
             attempt(label,lambda label=label,version=version:tool_candidate(label,version))
+        def latest_distinct():
+            _,out=npm("arborist-latest-version",["view","@npmcli/arborist@latest","version","--json"],SCRATCH)
+            version=load(out)
+            need(isinstance(version,str) and re.fullmatch(r"\d+\.\d+\.\d+",version),"invalid latest stable Arborist version")
+            if version in ("9.9.4","10.0.5"):
+                return {"status":"ALREADY_TESTED","version":version}
+            return tool_candidate("arborist-latest",version)
+        attempt("arborist-latest",latest_distinct)
     good=[label for label in tools if all(RESULT["stages"].get(label,{}).get("audits",{}).get(k,{}).get("counts",{}).get("total")==0 for k in ("production","full"))]
     RESULT["zero_audit_installer_candidates"]=good
     # Prefer the same Arborist major as the validated npm11 baseline.
@@ -899,6 +907,26 @@ console.log(JSON.stringify(hits));
                 pkg=p/loc/"package.json"
                 need(pkg.is_file() and load(pkg)["version"]==v["version"],"installer package version differs: "+loc)
         need(hashes=={n:digest(p/n) for n in hashes},"installer graph mutated")
+        # Retain exactly the selected tool's verified compressed package bytes
+        # rather than its installed node_modules or a second global cache.
+        retained_tool={}
+        cache_content=toolhome/"cache/_cacache/content-v2"
+        for loc,v in lock["packages"].items():
+            if not loc:
+                continue
+            sri=v["integrity"]
+            need(sri.startswith("sha512-"),"tool tarball lacks SHA512")
+            h=base64.b64decode(sri.removeprefix("sha512-"),validate=True).hex()
+            need(len(h)==128,"malformed SHA512")
+            if h in retained_tool:
+                continue
+            file=safe(cache_content,"sha512/"+h[:2]+"/"+h[2:4]+"/"+h[4:])
+            with file.open("rb") as f:
+                need(hashlib.file_digest(f,"sha512").hexdigest()==h,"tool cache SRI differs")
+            digest256=digest(file)
+            destination=retain_archive(file,digest256,"audited-installer-package-tarball","exact tool lock SHA512 SRI; zero project audit findings")
+            retained_tool[h]={"sha512":h,"sha256":digest256,"path":destination.relative_to(ROOT).as_posix()}
+        write("installer-tarball-retention.json",retained_tool)
         # No npm CLI or lifecycle code runs in the application installer.
         # Compare virtual/ideal inventories, then verify every actual package
         # and both input files independently. No workspace support is claimed.
@@ -914,11 +942,13 @@ assert.ok(!fs.existsSync(app+'/node_modules'));
 const manifest=JSON.parse(fs.readFileSync(app+'/package.json'));
 assert.ok(!manifest.workspaces);
 const lock=JSON.parse(fs.readFileSync(app+'/package-lock.json'));
-const opts={path:app,cache:'/cache',registry:'https://registry.npmjs.org/',
+const opts={path:app,cache:'/cache/_cacache',registry:'https://registry.npmjs.org/',
   offline:true,ignoreScripts:true,strictPeerDeps:true,legacyPeerDeps:false,
   force:false,audit:false,fund:false,save:false,packageLock:true,
   installStrategy:'hoisted',omit:mode==='production'?['dev']:[],
-  allowGit:false,allowRemote:false,allowFile:false,allowDirectory:false};
+  allowGit:'none',allowRemote:'all',allowFile:'none',allowDirectory:'none'};
+// Locked registry tarball URLs are allowed; the verified cache is mounted
+// read-only and the process has no external network. The host verifies URLs.
 (async()=>{
  const virtual=new Arborist(opts);
  await virtual.loadVirtual();
@@ -957,6 +987,8 @@ const opts={path:app,cache:'/cache',registry:'https://registry.npmjs.org/',
             for loc,v in json.loads(files["package-lock.json"])["packages"].items():
                 if not loc or v.get("inBundle") or (graph=="webui" and loc in expected_omissions):
                     continue
+                u=urlsplit(v.get("resolved",""))
+                need(u.scheme=="https" and u.netloc=="registry.npmjs.org" and not u.query and not u.fragment and u.path.endswith(".tgz"),"nonregistry application tarball URL")
                 choices=[]
                 for item in v["integrity"].split():
                     alg,encoded=item.split("-",1)
@@ -1033,7 +1065,7 @@ const opts={path:app,cache:'/cache',registry:'https://registry.npmjs.org/',
         "Browser sandbox must remain enabled; unavailable supported browser remains an explicit blocker.",
         "Standalone release signatures require an explicitly trusted maintainer keyring; no candidate Node/npm code executed.",
         "Registry bundled advisory reports are direct instance matches, not a binary CVE or complete transitive audit.",
-        "Arborist is an exploratory narrow installer, not a patched full npm CLI. No candidate executes before zero tool graph audits and lifecycle guard.",
+        "Arborist is an exploratory narrow installer, not a patched full npm CLI. No candidate executes before zero tool graph audits and lifecycle guard. Selected tool compressed tarballs retained separately.",
         "Legacy release packaging migration and live-service applicability remain open."]
     missing=[]
     for label in ("wheel-build-install","installed-runtime"):
