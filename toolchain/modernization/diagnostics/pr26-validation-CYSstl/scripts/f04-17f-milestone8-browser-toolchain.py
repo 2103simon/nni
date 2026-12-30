@@ -284,14 +284,19 @@ try:
                 need(sha(w.read("nni_node/static/"+x["path"]))==x["sha256"],"wheel WebUI asset differs")
             node_sha=sha(w.read("nni_node/node"))
             manifests=[]
-            for n in names:
-                if n.startswith("nni_node/") and n.endswith("/package.json") and "/node_modules/" in n:
-                    obj=json.loads(w.read(n))
-                    if obj.get("name") in ("npm","promzard","init-package-json"):
-                        manifests.append({"path":n,"name":obj["name"],"version":obj.get("version")})
-            need(not manifests,"standalone npm dependency present in wheel")
+            for loc,v in lock["packages"].items():
+                if not loc or v.get("dev"):
+                    continue
+                n="nni_node/"+loc+"/package.json"
+                obj=json.loads(w.read(n))
+                if obj.get("name") in ("npm","promzard","init-package-json"):
+                    manifests.append({"path":n,"name":obj["name"],"version":obj.get("version")})
+            cli_entries=[n for n in names if n.startswith("nni_node/") and
+                         (n.endswith("/npm/bin/npm-cli.js") or n.endswith("/npm/bin/npx-cli.js")
+                          or n in ("nni_node/npm","nni_node/npx","nni_node/bin/npm","nni_node/bin/npx"))]
+            need(not manifests and not cli_entries,"standalone npm dependency present in wheel")
             write("wheel-runtime-toolchain-boundary.json",{"node_sha256":node_sha,
-                "standalone_npm_package_manifests":manifests,
+                "standalone_npm_package_manifests":manifests,"standalone_npm_cli_entries":cli_entries,
                 "native_addons":[n for n in names if n.startswith("nni_node/") and n.endswith(".node")],
                 "scope":"embedded Node and exact production manager; not Node binary security clearance"})
         # Reinstall exact local wheelhouse, never reuse the old executable venv.
