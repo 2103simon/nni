@@ -1,0 +1,88 @@
+name: Modernization manager acceptance
+
+on:
+  pull_request:
+    branches:
+      - modernization/python-compatibility
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager:
+    name: Manager / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Acquire verified Node and isolated Python dependencies
+        run: |
+          python modernization/environment/node_toolchain.py
+          python -m venv "$RUNNER_TEMP/nni-manager-python"
+          "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0
+          "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip check
+          "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip freeze
+      - name: Clean install, native lifecycle, build, runtime and HPO
+        env:
+          NNI_FINAL_PYTHON: ${{ runner.temp }}/nni-manager-python/bin/python
+          NNI_FINAL_OUTPUT: ${{ runner.temp }}/nni-manager-results
+        run: bash ts/nni_manager/test/integration/httpMigration/ci-final.sh
+      - name: Review full and production lock audits
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node="$PWD/toolchain/modernization/node-v24.23.0-linux-x64/bin/node"
+          npm="$PWD/toolchain/modernization/node-v24.23.0-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+          test -x "$node"
+          audit=$(mktemp -d "$RUNNER_TEMP/manager-audit.XXXXXX")
+          mkdir "$audit/candidate" "$audit/baseline" "$audit/home"
+          cp ts/nni_manager/package{,-lock}.json "$audit/candidate/"
+          if [[ -n "$BASE_SHA" ]]; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            for file in package.json package-lock.json; do
+              git show "$BASE_SHA:ts/nni_manager/$file" > "$audit/baseline/$file"
+            done
+          fi
+          export HOME="$audit/home" npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null
+          export npm_config_cache="$audit/cache" npm_config_registry=https://registry.npmjs.org/ npm_config_ignore_scripts=true
+          export npm_config_audit_level=low
+          rc=0
+          for target in candidate baseline; do
+            if [[ "$target" == baseline && -z "$BASE_SHA" ]]; then
+              echo "No pull-request baseline for workflow_dispatch"
+              continue
+            fi
+            for scope in production full; do
+              opts=()
+              if [[ "$scope" == production ]]; then opts+=(--omit=dev); fi
+              status=0
+              (cd "$audit/$target" && "$node" "$npm" audit --package-lock-only --json "${opts[@]}") \
+                > "$audit/$target-$scope.json" 2> "$audit/$target-$scope.stderr" || status=$?
+              echo "$target $scope npm audit exit: $status"
+              python - "$audit/$target-$scope.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text())
+          assert "error" not in report and isinstance(report["vulnerabilities"], dict)
+          counts = report["metadata"]["vulnerabilities"]
+          print(json.dumps({"counts": counts, "vulnerabilities": report["vulnerabilities"]}, sort_keys=True))
+          PY
+              if [[ "$target" == candidate && "$status" != 0 ]]; then rc=1; fi
+              if [[ "$status" != 0 && "$status" != 1 ]]; then rc=1; fi
+            done
+          done
+          exit "$rc"
