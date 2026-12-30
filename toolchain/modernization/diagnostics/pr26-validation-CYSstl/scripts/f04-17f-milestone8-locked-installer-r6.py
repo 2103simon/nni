@@ -1014,6 +1014,90 @@ console.log(JSON.stringify(hits));
         command("pacote-adapter-syntax",[node,"--check",fetcher],p,toolenv,seconds=30)
         need(hashes=={n:digest(p/n) for n in hashes},"adapter changed tool lock")
         RESULT["stages"]["pacote-adapter"]={"status":"PROPOSED","patched_sha256":digest(fetcher),"candidate_execution_authorized_in_sandbox":True}
+        # Test the actual patched Pacote entrypoint against tiny locally
+        # generated archives. Never fetch fixture names from a registry.
+        # Positive extraction, link rejection, path escape rejection and
+        # damaged compressed stream rejection must pass before reification.
+        def adapter_fixtures():
+            import io
+            fixture=SCRATCH/"adapter-fixtures"
+            fixture.mkdir()
+            cache=fixture/"cache"
+            records={}
+            def make_archive(name,escape=False):
+                buf=io.BytesIO()
+                with tarfile.open(fileobj=buf,mode="w:gz") as t:
+                    def add(path,data,mode=0o644):
+                        item=tarfile.TarInfo(path)
+                        item.size=len(data)
+                        item.mode=mode
+                        t.addfile(item,io.BytesIO(data))
+                    add("package/package.json",b'{"name":"nni-fixture","version":"1.0.0"}\n')
+                    add("package/normal.txt",b"fixture bytes\n")
+                    add("package/.gitignore",b"fixture ignore\n")
+                    link=tarfile.TarInfo("package/link")
+                    link.type=tarfile.SYMTYPE
+                    link.linkname="normal.txt"
+                    t.addfile(link)
+                    if escape:
+                        add("package/../../escape.txt",b"must never escape\n")
+                raw=buf.getvalue()
+                if name=="damaged":
+                    raw=raw[:len(raw)//2]
+                h=hashlib.sha512(raw).hexdigest()
+                dest=cache/"content-v2"/"sha512"/h[:2]/h[2:4]/h[4:]
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(raw)
+                records[name]={"integrity":"sha512-"+base64.b64encode(hashlib.sha512(raw).digest()).decode(),
+                               "sha256":sha(raw),"bytes":len(raw)}
+            for name in ("normal","escape","damaged"):
+                make_archive(name,escape=name=="escape")
+            write("pacote-fixture-inputs.json",records)
+            (fixture/"fixtures.json").write_text(json.dumps(records))
+            js=r"""const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const pacote=require('/installer/node_modules/pacote');
+const data=require('/fixtures/fixtures.json');
+const resolved='https://registry.npmjs.org/nni-fixture/-/nni-fixture-1.0.0.tgz';
+const absent=async p=>{await assert.rejects(fs.lstat(p),{code:'ENOENT'});};
+(async()=>{
+ for(const name of ['normal','escape','damaged']){
+  const dest='/fixtures/'+name;
+  const opts={cache:'/fixtures/cache',offline:true,ignoreScripts:true,resolved,integrity:data[name].integrity};
+  if(name==='normal'){
+   const result=await pacote.extract(resolved,dest,opts);
+   assert.equal(result.integrity,data[name].integrity);
+   assert.equal(await fs.readFile(dest+'/normal.txt','utf8'),'fixture bytes\n');
+   assert.equal(await fs.readFile(dest+'/.npmignore','utf8'),'fixture ignore\n');
+   await absent(dest+'/.gitignore');
+   await absent(dest+'/link');
+  } else {
+   await assert.rejects(pacote.extract(resolved,dest,opts));
+  }
+  await absent('/escape.txt');await absent('/fixtures/escape.txt');
+  console.log('PACOTE_FIXTURE_PASS '+name);
+ }
+})().catch(err=>{console.error(err);process.exitCode=1;});
+"""
+            script=fixture/"probe.cjs"
+            script.write_text(js)
+            (E/"pacote-fixture-probe.cjs").write_text(js)
+            bwrap=shutil.which("bwrap",path="/usr/bin:/bin")
+            need(bwrap,"bubblewrap missing")
+            args=[bwrap,"--unshare-all","--die-with-parent","--new-session","--clearenv","--ro-bind","/usr","/usr"]
+            for q in ("/bin","/lib","/lib64","/sbin"):
+                if Path(q).exists():
+                    args+=(["--symlink",os.readlink(q),q] if Path(q).is_symlink() else ["--ro-bind",q,q])
+            args+=["--proc","/proc","--dev","/dev","--tmpfs","/tmp","--dir","/home","--dir","/home/runner",
+                   "--ro-bind",str(node_root),"/toolchain","--ro-bind",str(p),"/installer",
+                   "--bind",str(fixture),"/fixtures","--chdir","/fixtures","--setenv","HOME","/home/runner",
+                   "--setenv","PATH","/toolchain/bin:/usr/bin:/bin","--setenv","LANG","C.UTF-8"]
+            RESULT["stages"][selected]["candidate_executed"]=True
+            _,log=command("pacote-adapter-fixtures",args+["/toolchain/bin/node","/fixtures/probe.cjs"],fixture,env,seconds=120)
+            need(all(("PACOTE_FIXTURE_PASS "+k) in log.read_text() for k in records),"fixture receipt differs")
+            return {"status":"PASS","controls":list(records),"network_isolated":True}
+        attempt("pacote-adapter-fixtures",adapter_fixtures)
+        need(RESULT["stages"]["pacote-adapter-fixtures"]["status"]=="PASS","patched extractor fixture gate failed")
         # No npm CLI or lifecycle code runs in the application installer.
         # Compare virtual/ideal inventories, then verify every actual package
         # and both input files independently. No workspace support is claimed.
@@ -1239,7 +1323,7 @@ const opts={path:app,cache:'/cache/_cacache',registry:'https://registry.npmjs.or
     RESULT["zero_direct_advisory_npm_candidates"]=npm_candidates
     if not npm_candidates:
         missing.append("standalone npm direct advisory remediation")
-    if not RESULT["zero_audit_installer_candidates"] or not all(RESULT["stages"].get(k,{}).get("status")=="PASS" for k in ("manager-full","manager-production","webui-full")):
+    if not RESULT["zero_audit_installer_candidates"] or not all(RESULT["stages"].get(k,{}).get("status")=="PASS" for k in ("pacote-adapter-fixtures","manager-full","manager-production","webui-full")):
         missing.append("audited narrow installer equivalence")
     missing.append("release packaging migration and replacement-toolchain compatibility")
     RESULT["incomplete_gates"]=missing
