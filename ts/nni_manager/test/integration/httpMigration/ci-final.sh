@@ -83,7 +83,8 @@ chmod 700 "$out/native-shell"
 # The explicit environment contains no GitHub credentials or inherited secrets.
 isolated() {
     local label=$1 seconds=$2; shift 2
-    local h="$out/$label-home" t="$out/$label-tmp"
+    local h="$out/$label-home" t="$out/$label-tmp" fixture=none
+    if [[ "$label" == ipv4-route ]]; then fixture=ipv4-route; fi
     mkdir "$h" "$t"
     sudo timeout --kill-after=10s "${seconds}s" unshare --net --pid --fork --mount-proc --kill-child -- \
       /bin/bash -c '
@@ -92,10 +93,19 @@ isolated() {
         test "$(/usr/sbin/ip -o link show | wc -l)" = 1
         test -z "$(/usr/sbin/ip -4 route show default)"
         test -z "$(/usr/sbin/ip -6 route show default)"
-        uid=$1; gid=$2; shift 2
+        uid=$1; gid=$2; fixture=$3; shift 3
+        if [[ "$fixture" == ipv4-route ]]; then
+          /usr/sbin/ip -4 route add 192.0.2.0/32 dev lo src 127.0.0.1
+          /usr/sbin/ip -4 route get 192.0.2.0 | grep -Eq "dev lo .*src 127[.]0[.]0[.]1"
+          test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+          test -z "$(/usr/sbin/ip -4 route show default)"
+          test -z "$(/usr/sbin/ip -6 route show default)"
+        else
+          test "$fixture" = none
+        fi
         exec /usr/bin/setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs \
           /usr/bin/env -i "$@"
-      ' bash "$(id -u)" "$(id -g)" \
+      ' bash "$(id -u)" "$(id -g)" "$fixture" \
       "HOME=$h" "TMPDIR=$t" "PATH=$PATH" "LANG=C.UTF-8" "LC_ALL=C.UTF-8" \
       "PYTHONPATH=$repo" PYTHONDONTWRITEBYTECODE=1 "NNI_TEST_HOME=$h" "NNI_TEST_PYTHON=$python" \
       "NNI_NATIVE_WORK=$PWD" "NNI_NATIVE_NODE=$node" "NNI_NATIVE_NODE_ROOT=$node_root" "NNI_NATIVE_LOG=$out/$label-lifecycle.tsv" \
@@ -145,10 +155,13 @@ while IFS= read -r -d '' file; do
     esac
     index=$((index+1))
     label=$(printf 'suite-%03d' "$index")
+    if [[ "$file" == test/common/getIpv4Address.test.ts ]]; then label=ipv4-route; fi
+    echo "SUITE $label $file"
     status=0
     isolated "$label" 360 "$node" test/run.js mocha "$file" > "$out/$label.stdout" 2> "$out/$label.stderr" || status=$?
     cat "$out/$label.stdout" "$out/$label.stderr"
     printf '%s\t%s\t%s\n' "$label" "$file" "$status" >> "$out/suites.tsv"
+    echo "SUITE_EXIT $label $status"
     if [[ "$status" != 0 ]]; then rc=1; fi
     plain=$(sed -E 's/\x1B\[[0-9;]*m//g' "$out/$label.stdout")
     if ! grep -Eq '[1-9][0-9]* passing' <<< "$plain" ||
