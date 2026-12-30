@@ -327,7 +327,7 @@ try:
     env["PATH"] = str(node_root / "bin") + ":/usr/bin:/bin"
     def npm(label, args, cwd, accepted=(0,), seconds=900):
         # Retry only read-only registry requests; never retry mutations blindly.
-        readonly = args[0] in ("view", "audit", "ping") and args[:2] != ["audit", "fix"]
+        readonly = args[0] in ("view", "ping")  # each fresh audit scope gets a bounded attempt
         for retry in range(3 if readonly else 1):
             attempt_label = label if retry == 0 else label + "-retry" + str(retry)
             rc, out = command(attempt_label, [node, cli, *args], cwd, env, seconds, tuple(range(256)))
@@ -755,6 +755,7 @@ try:
         for n in ("selected-build-build-inventory.json","selected-build-index.html","selected-build-development-index.html"):
             shutil.copyfile(safe(m7r2dir,"evidence/"+n),E/n)
         row["evidence_reused_from"]=m7r2dir.name
+        row["build_executed"]=False
         row["build_executed_this_run"]=False
         row["release_reuse"]="EXACT_BYTES_VERIFIED"
         return row
@@ -822,14 +823,16 @@ try:
         for name in ("gcc","g++"):
             p=Path("/usr/bin")/name
             real=p.resolve(strict=True)
-            need(real.is_relative_to(Path("/usr")) and real.is_file() and os.access(real,os.X_OK),"compiler unavailable: "+name)
+            need(real.is_relative_to(Path("/usr/bin")) and real.is_file() and os.access(real,os.X_OK),"compiler unavailable: "+name)
             compilers[name]={"path":str(real),"sha256":digest(real)}
         base+=["--dir","/etc/alternatives"]
+        aliases={}
         for alias,name in (("cc","gcc"),("c++","g++")):
             p=Path("/usr/bin")/alias
+            aliases[alias]={"link":os.readlink(p) if p.is_symlink() else None,"resolved":str(p.resolve(strict=False)),"exists":p.exists()}
             if p.is_symlink() and os.path.abspath(p.parent/os.readlink(p))=="/etc/alternatives/"+alias:
                 base+=["--symlink",compilers[name]["path"],"/etc/alternatives/"+alias]
-        write("compiler-identity.json",compilers)
+        write("compiler-identity.json",{"compilers":compilers,"host_default_aliases":aliases,"host_etc_bound":False})
         base+=["--setenv","CC",compilers["gcc"]["path"],"--setenv","CXX",compilers["g++"]["path"]]
         work=checkout/MANAGER
         prod=output/"production"
@@ -887,6 +890,44 @@ try:
                 '/out/probe-c\n/out/probe-cxx\n')
             _,probe_out=command(label+"-compiler",sandbox+["/bin/bash","-c",compiler_probe],target,env,seconds=90)
             need(b"C_COMPILER_PASS" in probe_out.read_bytes() and b"CXX_COMPILER_PASS" in probe_out.read_bytes(),"compiler smoke output differs")
+            # Test the exact dependency's compiler detection, including the
+            # same preprocessing macro probe, before permitting lifecycle code.
+            bc=target/"node_modules/buildcheck"
+            need(load(bc/"package.json")["version"]=="0.0.3","buildcheck version differs")
+            write(label+"-buildcheck-identity.json",{"version":"0.0.3","lib_index_sha256":digest(bc/"lib/index.js")})
+            discovery=r"""const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {spawnSync}=require('node:child_process');
+const crypto=require('node:crypto');
+console.log(JSON.stringify({defaultCC:fs.existsSync('/usr/bin/cc'),defaultCXX:fs.existsSync('/usr/bin/c++'),CC:process.env.CC,CXX:process.env.CXX}));
+for(const [variable,lang] of [['CC','c'],['CXX','c++']]){
+    const compiler=process.env[variable];
+    assert.ok(compiler.startsWith('/usr/bin/'));
+    console.log(JSON.stringify({compiler,sha256:crypto.createHash('sha256').update(fs.readFileSync(compiler)).digest('hex')}));
+    const args=['-E','-P','-x',lang,'-'];
+    const r=spawnSync(compiler,args,{encoding:'utf8',input:'__clang__ __GNUC__ __GNUC_MINOR__ __GNUC_PATCHLEVEL__ __clang_major__ __clang_minor__ __clang_patchlevel__',timeout:30000,maxBuffer:1048576});
+    console.log(JSON.stringify({compiler,args,status:r.status,error:r.error?String(r.error):null,stdout:r.stdout,stderr:r.stderr}));
+    assert.equal(r.error,undefined);
+    assert.equal(r.status,0);
+    const values=r.stdout.trim().split(/\s+/);
+    assert.equal(values.length,7);
+    assert.ok(values.slice(1,4).every(v=>/^\d+$/.test(v)));
+}
+const BuildEnvironment=require('buildcheck');
+const build=new BuildEnvironment({debug:line=>console.log('BUILDCHECK '+line)});
+for(const lang of ['c','c++']){
+    const r=build.tryCompile(lang,'int main() { return 0; }');
+    if(r!==true) console.error(r);
+    assert.equal(r,true);
+}
+assert.equal(build.checkHeader('c','stdio.h'),true);
+console.log('CONFINED_COMPILER_AND_BUILDCHECK PASS');
+"""
+            _,discovery_out=command(label+"-buildcheck",sandbox+["/toolchain/bin/node","-e",discovery],target,env,seconds=180)
+            proof=discovery_out.read_text()
+            need("CONFINED_COMPILER_AND_BUILDCHECK PASS" in proof and
+                 all(v["sha256"] in proof for v in compilers.values()),"compiler identity or discovery marker differs")
+            RESULT["stages"][label+"-compiler"]={"status":"PASS","explicit_CC_CXX":True,"buildcheck":"0.0.3"}
             command(label+"-native",sandbox+["/toolchain/bin/node","/toolchain/lib/node_modules/npm/bin/npm-cli.js",
                 "rebuild","cpu-features","ssh2","--offline","--foreground-scripts","--ignore-scripts=false","--no-audit","--no-fund",
                 "--script-shell=/out/native-shell"],target,env,seconds=900)
@@ -1170,7 +1211,7 @@ print('INSTALLED_PROVENANCE PASS', flush=True)
         "Review-only glob-parent resolution/integrity metadata supplement from pinned historical lock; no version changes; both locks freshly audited.",
         "Registry failures cannot erase independent build results; fresh audit gates remain mandatory.",
         "R2 emitted WebUI bytes may be reused only against the pinned full inventory; no new WebUI build credit on reuse.",
-        "Compiler paths and alias correction are exploratory; smoke tests are mandatory before native hooks.",
+        "Compiler paths and synthetic aliases are exploratory; C/C++ compilation, linking, execution and actual buildcheck discovery must pass before native hooks.",
         "Wheel built from exact pre-staged manager/WebUI, not legacy build_ts; release packaging migration still requires review.",
         "Manager full suite not repeated: previously accepted exact matrix, new native and build gates only.",
         "Local Python dependency resolution recorded, not a lockfile or cross-platform acceptance.",
