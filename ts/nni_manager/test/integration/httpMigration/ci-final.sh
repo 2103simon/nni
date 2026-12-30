@@ -20,7 +20,8 @@ test "$("$node" "$npm" --version)" = 11.21.3
 export PATH="$node_root/bin:$(dirname "$python"):/usr/bin:/bin"
 export PYTHONPATH="$repo" PYTHONDONTWRITEBYTECODE=1
 export npm_config_registry=https://registry.npmjs.org/ npm_config_cache="$out/npm-cache"
-export npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null
+touch "$out/user.npmrc" "$out/global.npmrc"
+export npm_config_userconfig="$out/user.npmrc" npm_config_globalconfig="$out/global.npmrc"
 export npm_config_fund=false npm_config_update_notifier=false
 export npm_config_strict_peer_deps=true npm_config_legacy_peer_deps=false npm_config_force=false
 export npm_config_ignore_scripts=true
@@ -87,7 +88,7 @@ isolated() {
       "HOME=$h" "TMPDIR=$t" "PATH=$PATH" "LANG=C.UTF-8" "LC_ALL=C.UTF-8" \
       "PYTHONPATH=$repo" PYTHONDONTWRITEBYTECODE=1 "NNI_TEST_HOME=$h" "NNI_TEST_PYTHON=$python" \
       "NNI_NATIVE_WORK=$PWD" "NNI_NATIVE_NODE=$node" "NNI_NATIVE_NODE_ROOT=$node_root" "NNI_NATIVE_LOG=$out/$label-lifecycle.tsv" \
-      "npm_config_cache=$out/npm-cache" npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null \
+      "npm_config_cache=$out/npm-cache" "npm_config_userconfig=$out/user.npmrc" "npm_config_globalconfig=$out/global.npmrc" \
       npm_config_offline=true npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false \
       "npm_package_config_node_gyp_nodedir=$node_root" npm_package_config_node_gyp_python=/usr/bin/python3 \
       CI_CHECK_FAIL=ssh2 "$@"

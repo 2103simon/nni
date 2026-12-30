@@ -57,7 +57,8 @@ jobs:
               git show "$BASE_SHA:ts/nni_manager/$file" > "$audit/baseline/$file"
             done
           fi
-          export HOME="$audit/home" npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null
+          touch "$audit/user.npmrc" "$audit/global.npmrc"
+          export HOME="$audit/home" npm_config_userconfig="$audit/user.npmrc" npm_config_globalconfig="$audit/global.npmrc"
           export npm_config_cache="$audit/cache" npm_config_registry=https://registry.npmjs.org/ npm_config_ignore_scripts=true
           export npm_config_audit_level=low
           rc=0
