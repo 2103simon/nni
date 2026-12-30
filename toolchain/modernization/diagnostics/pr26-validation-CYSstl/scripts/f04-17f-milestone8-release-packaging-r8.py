@@ -1346,7 +1346,7 @@ def native(target):
     else:
         shim.write_text(script)
         shim.chmod(0o700)
-    env=dict(os.environ,PATH=str(shim.parent)+":/toolchain/bin:/usr/bin:/bin",
+    env=dict(os.environ,PATH=str(shim.parent)+":/usr/bin:/bin",
              npm_config_offline="true",npm_package_config_node_gyp_nodedir="/toolchain",
              npm_package_config_node_gyp_python="/usr/bin/python3",CI_CHECK_FAIL="ssh2")
     for name,version,hook in (("cpu-features","0.0.4","node buildcheck.js > buildcheck.gypi && node-gyp rebuild"),
@@ -1354,7 +1354,7 @@ def native(target):
         pkg=target/"node_modules"/name
         manifest=json.loads((pkg/"package.json").read_text())
         need(manifest["version"]==version and manifest["scripts"]["install"]==hook,"native hook identity differs")
-        need(shutil.which("node",path=env["PATH"])==str(NODE) and shutil.which("node-gyp",path=env["PATH"])==str(shim),"native PATH differs")
+        need(Path(shutil.which("node",path=env["PATH"])).resolve()==NODE.resolve() and shutil.which("node-gyp",path=env["PATH"])==str(shim),"native PATH differs")
         if name=="cpu-features":
             run([NODE,"-e","const a=require('node:assert/strict');const B=require('buildcheck');const b=new B();a.equal(b.tryCompile('c','int main(){return 0;}'),true);a.equal(b.checkHeader('c','stdio.h'),true);console.log('LOCKED_RELEASE_COMPILER PASS')"],pkg,120,env)
         run(["/bin/sh","-c",hook],pkg,900,env)
@@ -1368,6 +1368,18 @@ def build(release):
     need({name for _,name in socket.if_nameindex()}=={"lo"},"network isolation differs")
     policy=json.loads((OUT/"release-inputs.json").read_text())
     need(digest(NODE)==policy["node_sha256"],"Node identity differs")
+    # Disallow accidental npm/npx use even if the host has global versions.
+    # Node itself and project node-gyp are invoked by exact paths.
+    bindir=OUT/"bin"
+    bindir.mkdir()
+    (bindir/"node").symlink_to(NODE)
+    for name in ("npm","npx"):
+        denied=bindir/name
+        denied.write_text("#!/bin/sh\nprintf '%s\\n' 'FULL_NPM_CLI_FORBIDDEN_IN_LOCKED_RELEASE' >&2\nexit 99\n")
+        denied.chmod(0o700)
+    need(os.environ["PATH"].split(":")[0]==str(bindir),"release PATH differs")
+    hooks={k:v["version"] for k,v in json.loads((MANAGER/"package-lock.json").read_text())["packages"].items() if v.get("hasInstallScript")}
+    need(hooks=={"node_modules/cpu-features":"0.0.4","node_modules/ssh2":"1.11.0"},"native hook inventory differs")
     PROD.mkdir()
     for n in policy["manager"]:
         shutil.copyfile(MANAGER/n,PROD/n)
@@ -1399,7 +1411,7 @@ def build(release):
     lock["packages"][""]["version"]=release
     (PROD/"package.json").write_text(json.dumps(manifest,indent=2)+"\n")
     (PROD/"package-lock.json").write_text(json.dumps(lock,indent=2)+"\n")
-    for n in ("nni_manager.tsbuildinfo",):
+    for n in ("nni_manager.tsbuildinfo","node_modules/.package-lock.json"):
         (PROD/n).unlink(missing_ok=True)
     need((PROD/"main.js").is_file(),"manager output missing")
     PROD.rename(ROOT/"nni_node")
@@ -1447,7 +1459,7 @@ def build(release):
                 "--ro-bind",str(script),"/install.cjs","--bind",str(checkout),"/source","--bind",str(out),"/out",
                 "--bind",str(cache),"/cache","--ro-bind",str(content),"/cache/_cacache/content-v2",
                 "--ro-bind",str(buildvenv),"/venv","--chdir","/source","--setenv","HOME","/home/runner",
-                "--setenv","TMPDIR","/tmp","--setenv","PATH","/toolchain/bin:/usr/bin:/bin","--setenv","LANG","C.UTF-8",
+                "--setenv","TMPDIR","/tmp","--setenv","PATH","/out/bin:/usr/bin:/bin","--setenv","LANG","C.UTF-8",
                 "--setenv","NNI_RELEASE","999.0.0","--setenv","NNI_LOCKED_RELEASE","1",
                 "--setenv","CI","true","--setenv","BROWSERSLIST_IGNORE_OLD_DATA","1","--setenv","PYTHONDONTWRITEBYTECODE","1"]
             compilers={}
@@ -1461,11 +1473,12 @@ def build(release):
                 if q.is_symlink() and os.path.abspath(q.parent/os.readlink(q))=="/etc/alternatives/"+alias:
                     base+=["--symlink",compilers[name]["path"],"/etc/alternatives/"+alias]
             write("release-compilers.json",compilers)
-            # Guard old npm full CLI from accidental PATH use in this route:
-            # commands are explicit Node script paths and the audited gyp shim.
+            # The prototype creates failing npm/npx PATH shims; these guard
+            # accidental use, not malicious code with an absolute CLI path.
             command("release-build-ts",base+["/venv/bin/python","setup.py","build_ts"],checkout,env,seconds=4800)
             log=(E/"release-build-ts.stdout").read_text()
-            need("LOCKED_RELEASE_BUILD_TS PASS" in log and log.count("LOCKED_RELEASE_TREE PASS")==3 and
+            need("FULL_NPM_CLI_FORBIDDEN_IN_LOCKED_RELEASE" not in (E/"release-build-ts.stderr").read_text() and
+                 "LOCKED_RELEASE_BUILD_TS PASS" in log and log.count("LOCKED_RELEASE_TREE PASS")==3 and
                  log.count("LOCKED_RELEASE_NATIVE PASS")==4 and log.count("LOCKED_RELEASE_NATIVE_LOAD PASS")==2 and
                  "LOCKED_RELEASE_SASS PASS" in log,"release build receipts differ")
             stage=checkout/"nni_node"
@@ -1529,6 +1542,8 @@ def build(release):
                 for x in inventory:
                     need(sha(w.read("nni_node/static/"+x["path"]))==x["sha256"],"wheel asset bytes differ")
                 need(sha(w.read("nni_node/node"))==digest(node),"wheel Node binary differs")
+                for rel in ("main.js","package.json","package-lock.json","node_modules/cpu-features/build/Release/cpufeatures.node","node_modules/ssh2/lib/protocol/crypto/build/Release/sshcrypto.node"):
+                    need(sha(w.read("nni_node/"+rel))==digest(stage/rel),"wheel staged file differs: "+rel)
                 need(not any(n.endswith("/npm/bin/npm-cli.js") or n.endswith("/npm/bin/npx-cli.js") for n in names),"standalone npm in wheel")
             whash=digest(whl)
             # Retain exact new wheel independently, not extracted build trees.
@@ -1547,7 +1562,7 @@ def build(release):
                 return sorted("nni==999.0.0" if l.startswith("nni @ file://") else l for l in raw.decode().splitlines())
             need(canonical(freeze.read_bytes())==canonical(safe(prior,"evidence/installed-pip-freeze.stdout").read_bytes()),"installed Python freeze differs")
             return {"status":"PASS","wheel_sha256":whash,"actual_build_ts":True,"fresh_manager_webui_builds":True,
-                "matched_R7_trees":3,"production_versions":193,"full_npm_cli_used_in_build_ts":False,"test_only":True}
+                "matched_R7_trees":3,"production_versions":193,"full_npm_cli_invoked_by_prototype":False,"npm_path_guard":True,"test_only":True}
         attempt("wheel-build-install",release_packaging)
         attempt("installed-runtime",installed_runtime)
         RESULT["selected_installer_for_review"]=selected
