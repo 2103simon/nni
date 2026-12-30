@@ -361,7 +361,41 @@ try:
         raw=safe(r9dir,"evidence/html-static/"+name).read_bytes()
         need(sha(raw)==h and blob(raw)==oid,"R9 graph differs: "+name)
         (candidate/name).write_bytes(raw)
-    paths={"html-static":candidate}
+    # R9 lock has exactly one historical metadata omission: glob-parent6.0.2.
+    # Preserve the accepted bytes for audit; fill ONLY resolved and integrity
+    # in the two v2 lock representations, from pinned prior evidence.
+    # This is a new review-only lock artifact, not a fresh graph resolution.
+    hydrated=SCRATCH/"html-static-cache-ready"
+    hydrated.mkdir()
+    shutil.copyfile(candidate/"package.json",hydrated/"package.json")
+    exact=load(candidate/"package-lock.json")
+    repaired=json.loads(json.dumps(exact))
+    old_entry=exact["packages"]["node_modules/glob-parent"]
+    need(old_entry["version"]=="6.0.2" and old_entry["dev"] is True and
+         "integrity" not in old_entry and "resolved" not in old_entry,"R9 missing identity context differs")
+    prior_entry=load(safe(ROOT/R5,"evidence/r4-reference/package-lock.json"))["packages"]["node_modules/glob-parent"]
+    supplemental={"resolved":"https://registry.npmjs.org/glob-parent/-/glob-parent-6.0.2.tgz",
+                  "integrity":"sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A=="}
+    need(prior_entry["version"]=="6.0.2" and all(prior_entry[k]==v for k,v in supplemental.items()),"prior glob-parent identity differs")
+    need(exact["dependencies"]["glob-parent"]["version"]=="6.0.2" and
+         not set(supplemental)&set(exact["dependencies"]["glob-parent"]),"legacy lock omission differs")
+    repaired["packages"]["node_modules/glob-parent"].update(supplemental)
+    repaired["dependencies"]["glob-parent"].update(supplemental)
+    check=json.loads(json.dumps(repaired))
+    for section,key in (("packages","node_modules/glob-parent"),("dependencies","glob-parent")):
+        for field in supplemental:
+            del check[section][key][field]
+    need(check==exact,"cache-ready lock changed graph")
+    (hydrated/"package-lock.json").write_text(json.dumps(repaired,indent=2)+"\n")
+    dst=E/"cache-ready-webui"
+    dst.mkdir()
+    for n in ("package.json","package-lock.json"):
+        shutil.copyfile(hydrated/n,dst/n)
+    write("lock-metadata-supplement.json",{"original_sha256":digest(candidate/"package-lock.json"),
+          "supplemented_sha256":digest(hydrated/"package-lock.json"),"package":"glob-parent@6.0.2",
+          "fields":supplemental,"source":R5+"/evidence/r4-reference/package-lock.json",
+          "dependency_versions_changed":False,"publication_authorized":False})
+    paths={"html-static":hydrated}
     watcher="node_modules/@parcel/watcher"
     linux="node_modules/@parcel/watcher-linux-x64-glibc"
     def audit(label, path):
@@ -392,7 +426,7 @@ try:
     # against its locked SRI before entering a fresh private content store.
     manager_lock=git("show",PARENT+":"+MANAGER+"package-lock.json")
     need(sha(manager_lock)==PINS["package-lock.json"][0],"manager lock identity differs")
-    cache_locks={"webui":load(candidate/"package-lock.json"),"manager":json.loads(manager_lock)}
+    cache_locks={"webui":load(hydrated/"package-lock.json"),"manager":json.loads(manager_lock)}
     omissions=set(r9["stages"]["selected-build"]["optional_omissions"])
     need(all(cache_locks["webui"]["packages"][k].get("optional") or cache_locks["webui"]["packages"][k].get("devOptional") for k in omissions),"R9 omission not optional")
     need(len(cache_locks["webui"]["packages"])-1-len(omissions)==1356,"R9 install scope differs")
@@ -1057,8 +1091,10 @@ print('INSTALLED_PROVENANCE PASS', flush=True)
         need(hashes=={n:digest(path/n) for n in hashes},"audit changed locked graph")
         return {"status":"COLLECTED" if all(v["status"]=="COLLECTED" for v in audits.values()) else "BLOCKED","audits":audits}
     attempt("html-static",lambda:fresh_audits("html-static",candidate))
+    attempt("cache-ready-webui-audits",lambda:fresh_audits("cache-ready-webui",hydrated))
     attempt("manager-audits",lambda:fresh_audits("manager-exact",manager_audit))
     RESULT["limits"]=["Exact R9 graph pinned; offline installs use integrity-verified tarballs, never old installed node_modules.",
+        "Review-only glob-parent resolution/integrity metadata supplement from pinned historical lock; no version changes; both locks freshly audited.",
         "Registry failures cannot erase independent build results; fresh audit gates remain mandatory.",
         "Wheel built from exact pre-staged manager/WebUI, not legacy build_ts; release packaging migration still requires review.",
         "Manager full suite not repeated: previously accepted exact matrix, new native and build gates only.",
@@ -1071,7 +1107,7 @@ print('INSTALLED_PROVENANCE PASS', flush=True)
             missing.append(label)
     if RESULT["stages"].get("installed-runtime",{}).get("browser",{}).get("status")!="PASS":
         missing.append("browser")
-    for label in ("html-static","manager-audits"):
+    for label in ("html-static","cache-ready-webui-audits","manager-audits"):
         audits=RESULT["stages"].get(label,{}).get("audits",{})
         if not all(audits.get(k,{}).get("counts",{}).get("total")==0 for k in ("production","full")):
             missing.append(label+" zero audit")
