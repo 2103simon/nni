@@ -52,15 +52,26 @@ JS
 cat > "$out/native-shell" <<'SH'
 #!/bin/bash
 set -euo pipefail
-[[ "$#" == 2 && "$1" == -c && "$npm_lifecycle_event" == install ]]
+fail() { printf "Native lifecycle guard rejected: %s\n" "$1" >&2; exit 99; }
+[[ "$#" == 2 && "$1" == -c && "${npm_lifecycle_event:-}" == install ]] || fail invocation
 case "$PWD" in
-  "$NNI_NATIVE_WORK/node_modules/cpu-features") [[ "$2" == 'node buildcheck.js > buildcheck.gypi && node-gyp rebuild' ]];;
-  "$NNI_NATIVE_WORK/node_modules/ssh2") [[ "$2" == 'node install.js' ]];;
-  *) exit 99;;
+  "$NNI_NATIVE_WORK/node_modules/cpu-features") [[ "$2" == 'node buildcheck.js > buildcheck.gypi && node-gyp rebuild' ]] || fail cpu-features-command;;
+  "$NNI_NATIVE_WORK/node_modules/ssh2") [[ "$2" == 'node install.js' ]] || fail ssh2-command;;
+  *) fail lifecycle-directory;;
 esac
-test "$(realpath "$(command -v node)")" = "$(realpath "$NNI_NATIVE_NODE")"
-test "$(realpath "$(command -v node-gyp)")" = "$NNI_NATIVE_NODE_ROOT/lib/node_modules/npm/node_modules/@npmcli/run-script/lib/node-gyp-bin/node-gyp"
-test "$(realpath "$npm_config_node_gyp")" = "$NNI_NATIVE_NODE_ROOT/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"
+bundled="$NNI_NATIVE_NODE_ROOT/lib/node_modules/npm/node_modules"
+shim="$bundled/@npmcli/run-script/lib/node-gyp-bin/node-gyp"
+gyp="$bundled/node-gyp/bin/node-gyp.js"
+test -x "$shim" && test -f "$gyp" || fail missing-bundled-toolchain
+printf "Native lifecycle %s: npm-provided node=%s node-gyp=%s config=%s\n" "${PWD##*/}" "$(command -v node || true)" "$(command -v node-gyp || true)" "${npm_config_node_gyp:-unset}"
+[[ -n "${npm_config_node_gyp:-}" ]] || fail missing-npm-node-gyp
+[[ "$(realpath -e "$npm_config_node_gyp")" == "$(realpath -e "$gyp")" ]] || fail npm-node-gyp-identity
+# npm prepends project .bin directories to PATH. Select only the verified bundled
+# shim, pinned Node and system build tools for the two authorized commands.
+export PATH="$(dirname "$shim"):$NNI_NATIVE_NODE_ROOT/bin:/usr/bin:/bin"
+[[ "$(realpath -e "$(command -v node)")" == "$(realpath -e "$NNI_NATIVE_NODE")" ]] || fail node-identity
+[[ "$(realpath -e "$(command -v node-gyp)")" == "$(realpath -e "$shim")" ]] || fail bundled-shim-identity
+printf "Native lifecycle %s: verified bundled Node and node-gyp\n" "${PWD##*/}"
 export npm_package_config_node_gyp_nodedir="$NNI_NATIVE_NODE_ROOT"
 export npm_package_config_node_gyp_python=/usr/bin/python3
 printf '%s\t%s\n' "${PWD##*/}" "$2" >> "$NNI_NATIVE_LOG"
@@ -110,10 +121,13 @@ rebuild() {
       }
     '
 }
+echo "STAGE full-native"
 rebuild full-native
 "$node" "$npm" ls --all --json > "$out/full-graph-after-native.json"
+echo "STAGE manager-build"
 isolated build 420 "$node" node_modules/typescript/bin/tsc --project tsconfig.json --noEmitOnError --incremental false --pretty false
 rc=0
+echo "STAGE lint-launcher-durable"
 isolated lint 300 "$node" node_modules/eslint/bin/eslint.js . --ext .ts --max-warnings=0 || rc=1
 isolated launcher 90 "$node" --test test/run.test.js || rc=1
 mkdir "$out/durable"
@@ -147,6 +161,7 @@ mkdir "$prod"
 cp package.json package-lock.json "$prod/"
 cd "$prod"
 "$node" "$npm" ci --omit=dev --ignore-scripts --no-audit --no-fund --strict-peer-deps
+echo "STAGE production-native"
 rebuild production-native
 "$node" "$npm" ls --all --omit=dev --json > "$out/production-graph.json"
 # Staging for actual Python/HPO tests, not an installed wheel or WebUI build.
@@ -158,6 +173,7 @@ mkdir "$repo/nni_node"
 printf '"""Source CI manager stage, not a wheel."""\n' > "$repo/nni_node/__init__.py"
 for path in "$prod"/*; do ln -s "$path" "$repo/nni_node/${path##*/}"; done
 cd "$repo"
+echo "STAGE real-hpo"
 isolated real-hpo 300 "$python" "$work/test/integration/httpMigration/hpo-smoke.py" "$out/hpo" || rc=1
 git diff --exit-code
 printf 'Manager suite files executed: %s\n' "$index"
