@@ -434,6 +434,8 @@ try:
     p.mkdir()
     (p/"package.json").write_text(json.dumps(combined,indent=2)+"\n")
     (p/"package-lock.json").write_text(json.dumps(lock,indent=2)+"\n")
+    need(digest(p/"package.json")=="ddde73bbd568bb5305f70e2d62ce6b7ddb6c0ea566501db4f88289e532aab555" and
+         digest(p/"package-lock.json")=="9a51af6f1d045595fcca99aeb3812f623b2cc6b9e8b2a67e6b68b92aa4168010","independently reproduced exact union differs")
     export_graph("combined-exact",p)
     write("exact-union-receipt.json",receipt)
     for label in ("build-deps","react-router","combined-exact"):
@@ -544,7 +546,7 @@ try:
             return row
         # Confirm Sass uses the installed prebuilt dependency, with no install
         # scripts and no network. Compile a deterministic tiny SCSS fixture.
-        prebuilt="const assert=require('node:assert/strict');const w=require('@parcel/watcher');assert.equal(typeof w.subscribe,'function');const s=require('sass');assert.match(s.compileString('.probe { color: red; }').css,/color: red/);console.log('PREBUILT_SASS PASS');"
+        prebuilt="const assert=require('node:assert/strict');const w=require('@parcel/watcher');assert.equal(typeof w.subscribe,'function');assert.ok(Object.keys(require.cache).some(p=>p.startsWith('/work/node_modules/@parcel/watcher-linux-x64-glibc/')&&p.endsWith('.node')),'expected prebuilt native addon not loaded');const s=require('sass');assert.match(s.compileString('.probe { color: red; }').css,/color: red/);console.log('PREBUILT_SASS PASS');"
         rc,_=command(label+"-sass-prebuilt",base+["/toolchain/bin/node","-e",prebuilt],app,env,seconds=60,accepted=tuple(range(0,256)))
         row["checks"]["sass-prebuilt"]={"status":"PASS" if rc==0 else "FAIL","exit":rc}
         if rc!=0:
@@ -582,6 +584,9 @@ try:
         for check in ("sandbox","sass-prebuilt","typecheck","release"):
             if row.get("checks",{}).get(check,{}).get("status")!="PASS":
                 missing.append(label+" "+check)
+    a=RESULT["stages"].get("combined-exact",{}).get("audits",{})
+    RESULT["production_audit_gate"]="PASS" if a.get("production",{}).get("counts",{}).get("total")==0 else "FAIL_OR_BLOCKED"
+    RESULT["full_audit_gate"]="PASS" if a.get("full",{}).get("counts",{}).get("total")==0 else "FAIL_OR_BLOCKED"
     RESULT["incomplete_gates"]=missing
     RESULT["status"]="INCOMPLETE" if missing else "COLLECTED_NOT_ACCEPTED"
 except Exception as exc:
