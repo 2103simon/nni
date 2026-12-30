@@ -79,6 +79,7 @@ print("Evidence directory:", RUN, flush=True)
 RESULT = {"head": HEAD, "base": BASE, "published": PUBLISHED, "commands": [],
           "stages": {}, "new_runtime_outcomes": 0, "publication": "NOT_AUTHORIZED"}
 ERRORS = []
+REGISTRY = {}
 BEFORE = None
 HISTORICAL = None
 
@@ -216,7 +217,7 @@ def graph_guard(label, path):
         expected = PROD.get(name, spec)
         check(manifest["dependencies"].get(name) == expected, "runtime declaration changed: " + name)
         if name in PROD:
-            check(new.get(loc, {}).get("version") == PROD[name], "runtime version differs: " + name)
+            check(identity(new.get(loc, {})) == REGISTRY[name], "runtime registry identity differs: " + name)
         else:
             check(identity(new.get(loc, {})) == identity(old.get(loc, {})), "runtime identity changed: " + name)
     allowed_dev = {} if label == "production" else DEV
@@ -224,8 +225,8 @@ def graph_guard(label, path):
         check(manifest["devDependencies"].get(name) == allowed_dev.get(name, spec),
               "unexpected dev declaration change: " + name)
         if name in allowed_dev:
-            check(new.get("node_modules/" + name, {}).get("version") == allowed_dev[name],
-                  "explicit dev version differs: " + name)
+            check(identity(new.get("node_modules/" + name, {})) == REGISTRY[name],
+                  "explicit dev registry identity differs: " + name)
     hooks = {k: v.get("version") for k, v in new.items() if v.get("hasInstallScript")}
     check(hooks == HOOKS, "install hook set changed")
     forbidden = {"azure-storage", "kubernetes-client", "request", "swagger-fluent"}
@@ -277,7 +278,10 @@ def candidate(label, parent, args):
     p = SCRATCH / label
     copy_graph(parent, p)
     try:
-        npm(label + "-resolve", args, p, accepted=(0, 1) if args[:2] == ["audit", "fix"] else (0,))
+        rc, out = npm(label + "-resolve", args, p, accepted=(0, 1) if args[:2] == ["audit", "fix"] else (0,))
+        if args[:2] == ["audit", "fix"]:
+            data = load(out)
+            need(isinstance(data, dict) and "error" not in data, "audit fix returned an error report")
     except Exception:
         export_graph(label + "-failed-resolution", p)
         raise
@@ -386,6 +390,9 @@ try:
             need(info.get("version") == version and info.get("dist.integrity", "").startswith("sha512-") and
                  info.get("dist.tarball", "").startswith("https://registry.npmjs.org/"),
                  "candidate registry identity missing: " + name)
+            REGISTRY[name] = {"version": version, "resolved": info["dist.tarball"],
+                              "integrity": info["dist.integrity"]}
+        write("registry-candidate-identities.json", REGISTRY)
     verify_registry()
     install_opts = ["--package-lock-only", "--ignore-scripts", "--no-audit",
                     "--no-fund", "--strict-peer-deps", "--save-exact"]
