@@ -5,7 +5,9 @@ import { isIP, Socket } from 'node:net';
 import { checkServerIdentity, createSecureContext, PeerCertificate } from 'node:tls';
 import { buildConnector, Client, Dispatcher, errors } from 'undici';
 
+import { originAuthorizationHeaders, OriginCredential } from './httpBearerAuthorization';
 import { DirectHttpsSocketOwner } from './httpDirectHttps';
+import { JsonPostRequest, jsonPostHeaders, prepareJsonPost } from './httpJsonPost';
 import { HttpBudgetError, HttpOperationBudget, operationTimeouts } from './httpOperationBudget';
 import { HttpPhaseError, HttpPhaseTimer } from './httpPhaseTimer';
 import { selectHttpsProxy } from './httpProxySelection';
@@ -18,7 +20,9 @@ export interface ProxyHttpsTrust {
 }
 
 export interface ProxyHttpsExchange {
-    get(path: string): Promise<Dispatcher.ResponseData>;
+    get(path: string, bearerToken?: OriginCredential): Promise<Dispatcher.ResponseData>;
+    post(path: string, request: JsonPostRequest, bearerToken?: OriginCredential): Promise<Dispatcher.ResponseData>;
+    delete(path: string, bearerToken?: OriginCredential): Promise<Dispatcher.ResponseData>;
     close(): Promise<void>;
     destroy(): Promise<void>;
 }
@@ -259,27 +263,41 @@ function createExchange(
         }
     }
 
+    async function request(path: string, bearerToken?: OriginCredential, post?: JsonPostRequest,
+                           method: 'GET' | 'DELETE' = 'GET'): Promise<Dispatcher.ResponseData> {
+        if (sealed || used || (method === 'DELETE' && post !== undefined) || !path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path) ||
+            Array.from(path).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+            throw new HttpBudgetError('invalid');
+        }
+        budget.remainingMs();
+        phase?.check();
+        const prepared = post === undefined ? undefined : prepareJsonPost(post, bearerToken);
+        if (prepared?.contentType === 'application/x-www-form-urlencoded' && !verifyTarget) {
+            throw new HttpBudgetError('invalid');
+        }
+        const headers = prepared === undefined ?
+            (bearerToken === undefined ? undefined : originAuthorizationHeaders(bearerToken)) :
+            jsonPostHeaders(prepared, bearerToken);
+        used = true;
+        negotiation = openTarget();
+        const client = await negotiation;
+        budget.remainingMs();
+        phase?.check();
+        if (sealed) {
+            throw new HttpBudgetError('invalid');
+        }
+        // Native destination parser guards remain separate from the
+        // absolute operation deadline and active phase timer.
+        return client.request({ path, method: prepared === undefined ? method : 'POST', idempotent: false, signal,
+            ...(prepared === undefined ? {} : { body: prepared.body }),
+            ...(headers === undefined ? {} : { headers }),
+            headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle });
+    }
+
     const exchange: ProxyHttpsExchange = Object.freeze({
-        get: async (path: string): Promise<Dispatcher.ResponseData> => {
-            if (sealed || used || !path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path) ||
-                Array.from(path).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
-                throw new HttpBudgetError('invalid');
-            }
-            budget.remainingMs();
-            phase?.check();
-            used = true;
-            negotiation = openTarget();
-            const client = await negotiation;
-            budget.remainingMs();
-            phase?.check();
-            if (sealed) {
-                throw new HttpBudgetError('invalid');
-            }
-            // Native destination parser guards remain separate from the
-            // absolute operation deadline and active phase timer.
-            return client.request({ path, method: 'GET', idempotent: false, signal,
-                headersTimeout: operationTimeouts.headers, bodyTimeout: operationTimeouts.bodyIdle });
-        },
+        get: (path: string, bearerToken?: OriginCredential): Promise<Dispatcher.ResponseData> => request(path, bearerToken),
+        post: (path: string, body: JsonPostRequest, bearerToken?: OriginCredential): Promise<Dispatcher.ResponseData> => request(path, bearerToken, body),
+        delete: (path: string, bearerToken?: OriginCredential): Promise<Dispatcher.ResponseData> => request(path, bearerToken, undefined, 'DELETE'),
         close: (): Promise<void> => finish(false),
         destroy: (): Promise<void> => finish(true)
     });

@@ -10,6 +10,8 @@ import { getCustomEnvironmentServiceConfig } from 'common/nniConfig';
 import { importModule } from 'common/utils';
 import { DlcEnvironmentService } from './dlcEnvironmentService';
 
+import { createManagerKubernetesBinding } from 'common/httpKubernetesManagerBinding';
+
 export async function createEnvironmentService(config: TrainingServiceConfig): Promise<EnvironmentService> {
     const info = ExperimentStartupInfo.getInstance();
     const configAsAny: any = config;  // environment services have different config types, skip type check
@@ -21,10 +23,14 @@ export async function createEnvironmentService(config: TrainingServiceConfig): P
             return new RemoteEnvironmentService(configAsAny, info);
         case 'aml':
             return new AMLEnvironmentService(configAsAny, info);
-        case 'kubeflow':
-            return new KubeflowEnvironmentService(configAsAny, info);
-        case 'frameworkcontroller':
-            return new FrameworkControllerEnvironmentService(configAsAny, info);
+        case 'kubeflow': {
+            const binding = createManagerKubernetesBinding(info.experimentId, 'envId');
+            try { return new KubeflowEnvironmentService(configAsAny, info, binding); } catch (error) { binding.close(); throw error; }
+        }
+        case 'frameworkcontroller': {
+            const binding = createManagerKubernetesBinding(info.experimentId, 'envId');
+            try { return new FrameworkControllerEnvironmentService(configAsAny, info, binding); } catch (error) { binding.close(); throw error; }
+        }
         case 'dlc':
             return new DlcEnvironmentService(configAsAny, info);
     }

@@ -119,7 +119,12 @@ class TrialDispatcher implements TrainingService {
 
         const serviceConfigs = Array.isArray(config.trainingService) ? config.trainingService : [ config.trainingService ];
         const servicePromises = serviceConfigs.map(serviceConfig => createEnvironmentService(serviceConfig));
-        this.environmentServiceList = await Promise.all(servicePromises);
+        const constructed = await Promise.allSettled(servicePromises);
+        if (constructed.some(result => result.status === 'rejected')) {
+            for (const result of constructed) { if (result.status === 'fulfilled') { result.value.closeTransport(); } }
+            throw new Error('Environment service construction failed');
+        }
+        this.environmentServiceList = constructed.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
 
         this.environmentMaintenceLoopInterval = Math.max(
             ...this.environmentServiceList.map((env) => env.environmentMaintenceLoopInterval)
@@ -303,6 +308,12 @@ class TrialDispatcher implements TrainingService {
     }
 
     public async cleanUp(): Promise<void> {
+        try { await this.cleanUpOwned(); } finally {
+            for (const service of this.environmentServiceList) { service.closeTransport(); }
+        }
+    }
+
+    private async cleanUpOwned(): Promise<void> {
         if (this.commandEmitter === undefined) {
             throw new Error(`TrialDispatcher: commandEmitter shouldn't be undefined in cleanUp.`);
         }

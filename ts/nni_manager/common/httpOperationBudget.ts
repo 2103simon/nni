@@ -127,6 +127,10 @@ export class HttpOperationBudget {
         return Math.min(maxMs, this.remainingMs());
     }
 
+    public remainingAdditionalDispatches(): number {
+        return this.retries.remaining();
+    }
+
     public claimAdditionalDispatch(): void {
         this.remainingMs();
         this.retries.claim();

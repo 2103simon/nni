@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 import { execCommand } from 'common/exec_command';
+import type { KubernetesReusableBinding } from 'common/httpKubernetesReusableBindingCandidate';
 import fs from 'fs';
 import path from 'path';
 import { KubeflowConfig, toMegaBytes } from 'common/experimentConfig';
@@ -18,14 +19,14 @@ export class KubeflowEnvironmentService extends KubernetesEnvironmentService {
     private createStoragePromise?: Promise<void>;
     
 
-    constructor(config: KubeflowConfig, info: ExperimentStartupInfo) {
-        super(config, info);
+    constructor(config: KubeflowConfig, info: ExperimentStartupInfo, deployment: KubernetesReusableBinding) {
+        super(config, info, deployment);
         this.experimentId = info.experimentId;
         this.config = config;
         // Create kubernetesCRDClient
         this.kubernetesCRDClient = KubeflowOperatorClientFactory.createClient(
-            this.config.operator, this.config.apiVersion);
-        this.kubernetesCRDClient.namespace = this.config.namespace ?? "default";
+            this.config.operator, this.config.apiVersion, this.deployment.binding);
+        this.kubernetesCRDClient.namespace = this.config.namespace ?? deployment.namespace;
         // Create storage
         if (this.config.storage.storageType === 'azureStorage') {
             if (this.config.storage.azureShare === undefined ||
@@ -41,7 +42,7 @@ export class KubeflowEnvironmentService extends KubernetesEnvironmentService {
                 this.config.operator, this.config.apiVersion, keyValutConfig, azureStorage);
             this.azureStorageAccountName = azureKubeflowClusterConfig.azureStorage.accountName;
             this.azureStorageShare = azureKubeflowClusterConfig.azureStorage.azureShare;
-            this.genericK8sClient.setNamespace = this.config.namespace ?? "default";
+            this.genericK8sClient.setNamespace = this.config.namespace ?? deployment.namespace;
             this.createStoragePromise = this.createAzureStorage(
                 azureKubeflowClusterConfig.keyVault.vaultName,
                 azureKubeflowClusterConfig.keyVault.name
@@ -88,6 +89,7 @@ export class KubeflowEnvironmentService extends KubernetesEnvironmentService {
 
         //upload script files to sotrage
         const trialJobOutputUrl: string = await this.uploadFolder(this.environmentLocalTempFolder, `nni/${this.experimentId}`);
+        if (!trialJobOutputUrl) { throw new Error('Environment upload failed'); }
         environment.trackingUrl = trialJobOutputUrl;
         // Generate kubeflow job resource config object
         const kubeflowJobConfig: any = await this.prepareKubeflowConfig(environment.id, kubeflowJobName);

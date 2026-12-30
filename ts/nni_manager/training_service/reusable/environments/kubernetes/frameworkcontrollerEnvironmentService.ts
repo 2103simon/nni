@@ -4,6 +4,8 @@
 'use strict';
 
 import { execCommand } from 'common/exec_command';
+import { readKubernetesEnvironmentStatus } from 'common/httpKubernetesEnvironmentStatus';
+import type { KubernetesReusableBinding } from 'common/httpKubernetesReusableBindingCandidate';
 import * as fs from 'fs';
 import * as path from 'path';
 import { FrameworkControllerConfig, FrameworkControllerTaskRoleConfig, toMegaBytes } from '../../../../common/experimentConfig';
@@ -11,8 +13,7 @@ import { ExperimentStartupInfo } from '../../../../common/experimentStartupInfo'
 import { EnvironmentInformation } from '../../environment';
 import { KubernetesEnvironmentService } from './kubernetesEnvironmentService';
 import { FrameworkControllerClientFactory } from '../../../kubernetes/frameworkcontroller/frameworkcontrollerApiClient';
-import { FrameworkControllerJobStatus, FrameworkControllerTrialConfigTemplate,
-     FrameworkControllerJobCompleteStatus } from '../../../kubernetes/frameworkcontroller/frameworkcontrollerConfig';
+import { FrameworkControllerTrialConfigTemplate } from '../../../kubernetes/frameworkcontroller/frameworkcontrollerConfig';
 
 export class FrameworkControllerEnvironmentService extends KubernetesEnvironmentService {
 
@@ -21,13 +22,13 @@ export class FrameworkControllerEnvironmentService extends KubernetesEnvironment
     private readonly fcContainerPortMap: Map<string, number> = new Map<string, number>(); // store frameworkcontroller container port
     
 
-    constructor(config: FrameworkControllerConfig, info: ExperimentStartupInfo) {
-        super(config, info);
+    constructor(config: FrameworkControllerConfig, info: ExperimentStartupInfo, deployment: KubernetesReusableBinding) {
+        super(config, info, deployment);
         this.experimentId = info.experimentId;
         this.config = config;
         // Create kubernetesCRDClient
-        this.kubernetesCRDClient = FrameworkControllerClientFactory.createClient(this.config.namespace);
-        this.genericK8sClient.setNamespace = this.config.namespace ?? "default"
+        this.kubernetesCRDClient = FrameworkControllerClientFactory.createClient(this.config.namespace ?? deployment.namespace, this.deployment.binding);
+        this.genericK8sClient.setNamespace = this.config.namespace ?? deployment.namespace
         // Create storage
         if (this.config.storage.storageType === 'azureStorage') {
             if (this.config.storage.azureShare === undefined ||
@@ -83,6 +84,7 @@ export class FrameworkControllerEnvironmentService extends KubernetesEnvironment
 
         //upload script files to sotrage
         const trialJobOutputUrl: string = await this.uploadFolder(this.environmentLocalTempFolder, `nni/${this.experimentId}`);
+        if (!trialJobOutputUrl) { throw new Error('Environment upload failed'); }
         environment.trackingUrl = trialJobOutputUrl;
         // Generate kubeflow job resource config object
         const frameworkcontrollerJobConfig: any = await this.prepareFrameworkControllerConfig(
@@ -199,7 +201,7 @@ export class FrameworkControllerEnvironmentService extends KubernetesEnvironment
             kind: 'Framework',
             metadata: {
                 name: frameworkcontrollerJobName,
-                namespace: this.config.namespace ?? "default",
+                namespace: this.config.namespace ?? this.deployment.namespace,
                 labels: {
                     app: this.NNI_KUBERNETES_TRIAL_LABEL,
                     expId: this.experimentId,
@@ -301,43 +303,16 @@ export class FrameworkControllerEnvironmentService extends KubernetesEnvironment
     }
 
     public async refreshEnvironmentsStatus(environments: EnvironmentInformation[]): Promise<void> {
-        environments.forEach(async (environment) => {
-            if (this.kubernetesCRDClient === undefined) {
-                throw new Error("kubernetesCRDClient undefined")
+        const client = this.kubernetesCRDClient;
+        if (!client) { throw new Error('Kubernetes CRD client not initialized'); }
+        const pending = environments.filter(environment => !['SUCCEEDED', 'FAILED', 'USER_CANCELED'].includes(environment.status));
+        const outcomes = await Promise.allSettled(pending.map(async environment => {
+            const name = ('nniexp' + this.experimentId + 'env' + environment.id).toLowerCase();
+            const status = readKubernetesEnvironmentStatus(await client.getKubernetesJob(name), true);
+            if (status !== undefined && !['SUCCEEDED', 'FAILED', 'USER_CANCELED'].includes(environment.status)) {
+                environment.setStatus(status);
             }
-            const kubeflowJobName: string = `nniexp${this.experimentId}env${environment.id}`.toLowerCase();
-            const kubernetesJobInfo = await this.kubernetesCRDClient.getKubernetesJob(kubeflowJobName);
-
-            if (kubernetesJobInfo.status && kubernetesJobInfo.status.state) {
-                const frameworkJobType: FrameworkControllerJobStatus = <FrameworkControllerJobStatus>kubernetesJobInfo.status.state;
-                /* eslint-disable require-atomic-updates */
-                switch (frameworkJobType) {
-                    case 'AttemptCreationPending':
-                    case 'AttemptCreationRequested':
-                    case 'AttemptPreparing':
-                        environment.setStatus('WAITING');
-                        break;
-                    case 'AttemptRunning':
-                        environment.setStatus('RUNNING');
-                        break;
-                    case  'Completed': {
-                        const completedJobType: FrameworkControllerJobCompleteStatus =
-                          <FrameworkControllerJobCompleteStatus>kubernetesJobInfo.status.attemptStatus.completionStatus.type.name;
-                        switch (completedJobType) {
-                            case 'Succeeded':
-                                environment.setStatus('SUCCEEDED');
-                                break;
-                            case 'Failed':
-                                environment.setStatus('FAILED');
-                                break;
-                            default:
-                        }
-                        break;
-                    }
-                    default:
-                }
-                /* eslint-enable require-atomic-updates */
-            }
-        });
+        }));
+        if (outcomes.some(outcome => outcome.status === 'rejected')) { throw new Error('Kubernetes environment status collection failed'); }
     }
 }

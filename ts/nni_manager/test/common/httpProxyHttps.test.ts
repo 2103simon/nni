@@ -1257,7 +1257,7 @@ async function concurrentProxyPhaseIsolation(
         };
         const wrap = (
             factory: ReturnType<typeof createKubernetesApiProxyHttpsFactory>, failingSide: boolean
-        ): ReturnType<typeof createKubernetesApiProxyHttpsFactory> => (parent, phase) => {
+        ): Parameters<typeof ownedPhasedKubernetesApiProxyJsonGet>[2] => (parent, phase) => {
             assert.ok(phase);
             assert.equal(parent, failingSide ? secondBudget : firstBudget);
             reserved(failingSide ? 2 : 1);
