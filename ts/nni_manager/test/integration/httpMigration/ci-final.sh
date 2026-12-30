@@ -38,13 +38,13 @@ sha256sum package.json package-lock.json
 const assert=require('node:assert/strict');
 const lock=require('./package-lock.json');
 const hooks=Object.entries(lock.packages).filter(([,v])=>v.hasInstallScript).map(([k,v])=>[k,v.version]);
-assert.deepEqual(hooks,[['node_modules/cpu-features','0.0.4'],['node_modules/fsevents','2.3.3'],['node_modules/ssh2','1.11.0']]);
+assert.deepEqual(hooks,[['node_modules/cpu-features','0.0.4'],['node_modules/ssh2','1.11.0']]);
 assert.equal(require('./node_modules/cpu-features/package.json').scripts.install,'node buildcheck.js > buildcheck.gypi && node-gyp rebuild');
 assert.equal(require('./node_modules/ssh2/package.json').scripts.install,'node install.js');
 assert.ok(!require('node:fs').existsSync('node_modules/fsevents'));
 const fs=require('node:fs');
 for (const [loc,v] of Object.entries(lock.packages)) {
-  if (!loc || loc==='node_modules/fsevents') continue;
+  if (!loc) continue;
   const installed=JSON.parse(fs.readFileSync(loc+'/package.json','utf8'));
   assert.equal(installed.version,v.version,loc);
 }
@@ -140,6 +140,28 @@ rc=0
 echo "STAGE lint-launcher-durable"
 isolated lint 300 "$node" node_modules/eslint/bin/eslint.js . --ext .ts --max-warnings=0 || rc=1
 isolated launcher 90 "$node" --test test/run.test.js || rc=1
+# Exercise the upgraded nyc/Mocha integration and real TS coverage, in the same
+# loopback-only sandbox. All existing per-file and HPO gates remain mandatory.
+echo "STAGE coverage-compatibility"
+if isolated coverage 300 "$node" test/run.js nyc --temp-dir "$out/coverage-raw" \
+    --report-dir "$out/coverage" --reporter=json --reporter=cobertura --reporter=text-summary \
+    "$node" node_modules/mocha/bin/mocha.js test/common/execCommand.test.ts; then
+    "$python" -I -B - "$out/coverage" <<'PY' || rc=1
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+root = Path(sys.argv[1])
+report = json.loads((root / "coverage-final.json").read_text())
+matches = [v for k, v in report.items() if k.endswith("/common/exec_command.ts")]
+assert len(matches) == 1 and any(v > 0 for v in matches[0]["s"].values()), "missing executed TS coverage"
+xml = ET.parse(root / "cobertura-coverage.xml").getroot()
+assert xml.tag == "coverage" and int(xml.attrib["lines-covered"]) > 0, "empty Cobertura coverage"
+print("COVERAGE_COMPATIBILITY PASS")
+PY
+else
+    rc=1
+fi
 mkdir "$out/durable"
 isolated durable 3000 "$python" -I -B test/integration/httpMigration/run.py "$node" "$out/durable" || rc=1
 
