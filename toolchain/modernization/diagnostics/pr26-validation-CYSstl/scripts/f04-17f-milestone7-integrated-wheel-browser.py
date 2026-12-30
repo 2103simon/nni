@@ -550,14 +550,17 @@ try:
 
 
     attempt("selected-build",lambda:build_probe("selected-build","html-static",True))
-    # Reuse the exact already accepted manager CI harness, in a disposable
-    # clone, never on the maintainer checkout. Rebuild only its two existing
-    # allowlisted native hooks in its established loopback-only namespaces.
+
+    # The exact manager source and graph already passed the 49-suite matrix.
+    # Rebuild only what packaging needs, with its previously reviewed two-hook
+    # allowlist in a filesystem/network sandbox. No sudo or maintainer checkout
+    # execution, no duplicate full test suite credit.
     checkout=SCRATCH/"integration-repo"
     runner=SCRATCH/"runner"
     runner.mkdir()
     buildvenv=runner/"build-python"
     output=runner/"manager-results"
+    output.mkdir()
     installed=runner/"installed-python"
     pipenv=dict(env,PIP_CONFIG_FILE="/dev/null",PIP_INDEX_URL="https://pypi.org/simple",
                 PIP_DISABLE_PIP_VERSION_CHECK="1",PIP_NO_INPUT="1",PIP_CACHE_DIR=str(SCRATCH/"pip-cache"))
@@ -573,28 +576,95 @@ try:
         harness=checkout/CI
         need(blob(harness.read_bytes())=="1c2fde7616b9c1eeda41e898e5d954e603065f69","CI harness differs")
         need(blob((checkout/"dependencies/required.txt").read_bytes())=="284aca6568c01a81d81195674d0ea9adab537dde","Python requirements differ")
-        target=checkout/"toolchain/modernization/node-v24.23.0-linux-x64"
-        target.parent.mkdir(parents=True,exist_ok=True)
-        need(not target.exists(),"unexpected checkout toolchain")
-        shutil.copytree(node_root,target,symlinks=True)
-        command("manager-venv",[py,"-m","venv",buildvenv],SCRATCH,pipenv,seconds=180)
-        bp=buildvenv/"bin/python"
-        command("manager-python-deps",[bp,"-m","pip","install","--only-binary=:all:","-r",checkout/"dependencies/required.txt",
-                "pytest==9.2.0","setuptools","wheel"],SCRATCH,pipenv,seconds=1200)
-        command("manager-pip-check",[bp,"-m","pip","check"],SCRATCH,pipenv)
-        command("manager-pip-freeze",[bp,"-m","pip","freeze"],SCRATCH,pipenv)
-        # Require explicit normal sudo authorization; no password handling
-        # and no unrestricted fallback to host-network native execution.
-        command("manager-sudo-preflight",["/usr/bin/sudo","-n","true"],checkout,env,seconds=20)
-        ci_env=dict(env,GITHUB_ACTIONS="true",RUNNER_OS="Linux",RUNNER_TEMP=str(runner),
-                    NNI_FINAL_PYTHON=str(bp),NNI_FINAL_OUTPUT=str(output))
-        command("manager-accepted-ci",["/bin/bash",harness],checkout,ci_env,seconds=5400)
-        lines=(E/"manager-accepted-ci.stdout").read_text(errors="replace").splitlines()
-        need(any("Manager suite files executed: 49" in l for l in lines),"manager suite count differs")
-        need(any("COVERAGE_COMPATIBILITY PASS" in l for l in lines),"coverage marker missing")
-        need((output/"production/node").is_file() and (output/"production/main.js").is_file(),"manager production stage missing")
+        native_text=harness.read_text().split('cat > "$out/native-shell" <<\'SH\'\n',1)[1].split("\nSH\n",1)[0]+"\n"
+        native=output/"native-shell"
+        native.write_text(native_text)
+        native.chmod(0o700)
+        (E/"manager-native-shell").write_text(native_text)
+        subprocess.run(["/bin/bash","-n",native],check=True,timeout=30)
+        for n in ("user.npmrc","global.npmrc"):
+            (output/n).touch()
+        # Synthetic passwd/group entries for build tools, not host account files.
+        (output/"passwd").write_text("root:x:0:0:root:/root:/bin/sh\nrunner:x:"+str(os.getuid())+":"+str(os.getgid())+":runner:/home/runner:/bin/sh\n")
+        (output/"group").write_text("root:x:0:\nrunner:x:"+str(os.getgid())+":\n")
+        bwrap=shutil.which("bwrap",path="/usr/bin:/bin")
+        need(bwrap,"bubblewrap missing")
+        base=[bwrap,"--unshare-all","--die-with-parent","--new-session","--clearenv","--ro-bind","/usr","/usr"]
+        for p in ("/bin","/lib","/lib64","/sbin"):
+            if Path(p).exists():
+                base+=(["--symlink",os.readlink(p),p] if Path(p).is_symlink() else ["--ro-bind",p,p])
+        base+=["--proc","/proc","--dev","/dev","--tmpfs","/tmp","--dir","/home","--dir","/home/runner",
+               "--dir","/etc","--ro-bind",str(output/"passwd"),"/etc/passwd","--ro-bind",str(output/"group"),"/etc/group",
+               "--ro-bind",str(node_root),"/toolchain","--setenv","HOME","/home/runner","--setenv","TMPDIR","/tmp",
+               "--setenv","PATH","/toolchain/bin:/usr/bin:/bin","--setenv","LANG","C.UTF-8"]
+        work=checkout/MANAGER
+        prod=output/"production"
+        prod.mkdir()
+        for n in PINS:
+            shutil.copyfile(work/n,prod/n)
+        lock=load(work/"package-lock.json")
+        hooks={k:v["version"] for k,v in lock["packages"].items() if v.get("hasInstallScript")}
+        need(hooks==HOOKS,"manager hook inventory differs")
+        counts={}
+        def install_and_native(label,target,production):
+            hashes={n:digest(target/n) for n in PINS}
+            args=["ci","--ignore-scripts","--no-audit","--no-fund","--strict-peer-deps"]
+            if production: args.append("--omit=dev")
+            npm(label+"-ci",args,target,seconds=1200)
+            npm(label+"-ls",["ls","--all","--json"]+(["--omit=dev"] if production else []),target)
+            checked=0
+            for loc,v in lock["packages"].items():
+                if not loc: continue
+                pkg=target/loc/"package.json"
+                if production and v.get("dev"):
+                    need(not pkg.exists(),"dev-only manager package installed: "+loc)
+                else:
+                    need(pkg.is_file() and load(pkg)["version"]==v["version"],"manager package identity differs: "+loc)
+                    checked+=1
+            counts[label]=checked
+            need(load(target/"node_modules/cpu-features/package.json")["scripts"]["install"]=="node buildcheck.js > buildcheck.gypi && node-gyp rebuild","CPU lifecycle differs")
+            need(load(target/"node_modules/ssh2/package.json")["scripts"]["install"]=="node install.js","SSH lifecycle differs")
+            # Mount only this manager tree, a small dedicated output dir, and
+            # read-only verified Node. No access to parent checkout or host home.
+            native_out=output/(label+"-native")
+            native_out.mkdir()
+            shutil.copyfile(native,native_out/"native-shell")
+            (native_out/"native-shell").chmod(0o700)
+            for n in ("user.npmrc","global.npmrc"):
+                (native_out/n).touch()
+            sandbox=base+["--bind",str(target),"/work","--bind",str(native_out),"/out","--chdir","/work"]
+            settings={"NNI_NATIVE_WORK":"/work","NNI_NATIVE_NODE":"/toolchain/bin/node","NNI_NATIVE_NODE_ROOT":"/toolchain",
+                      "NNI_NATIVE_LOG":"/out/lifecycle.tsv","npm_config_cache":"/out/cache",
+                      "npm_config_userconfig":"/out/user.npmrc","npm_config_globalconfig":"/out/global.npmrc",
+                      "npm_config_offline":"true","npm_config_audit":"false","npm_config_fund":"false",
+                      "npm_config_update_notifier":"false","npm_package_config_node_gyp_nodedir":"/toolchain",
+                      "npm_package_config_node_gyp_python":"/usr/bin/python3","CI_CHECK_FAIL":"ssh2"}
+            for k,v in settings.items(): sandbox+=["--setenv",k,v]
+            probe="const fs=require('node:fs');const net=require('node:net');if(fs.existsSync('/home/"+Path.home().name+"'))process.exit(2);const s=net.connect(1,'192.0.2.1');s.on('connect',()=>process.exit(3));s.on('error',e=>process.exit(['ENETUNREACH','EHOSTUNREACH','ECONNREFUSED'].includes(e.code)?0:4));setTimeout(()=>process.exit(5),2000);"
+            command(label+"-sandbox",sandbox+["/toolchain/bin/node","-e",probe],target,env,seconds=30)
+            command(label+"-native",sandbox+["/toolchain/bin/node","/toolchain/lib/node_modules/npm/bin/npm-cli.js",
+                "rebuild","cpu-features","ssh2","--offline","--foreground-scripts","--ignore-scripts=false","--no-audit","--no-fund",
+                "--script-shell=/out/native-shell"],target,env,seconds=900)
+            log=(native_out/"lifecycle.tsv").read_text().splitlines()
+            need(sorted(x.split("\t")[0] for x in log)==["cpu-features","ssh2"] and len(log)==2,"native lifecycle invocation count differs")
+            (E/(label+"-lifecycle.tsv")).write_text("\n".join(log)+"\n")
+            js="""const assert=require('node:assert/strict');assert.ok(require('cpu-features')());require('ssh2');for(const p of ['./node_modules/cpu-features/build/Release/cpufeatures.node','./node_modules/ssh2/lib/protocol/crypto/build/Release/sshcrypto.node']){const f=require.resolve(p);require(f);assert.ok(require.cache[f]);}console.log('MANAGER_NATIVE PASS');"""
+            command(label+"-native-load",sandbox+["/toolchain/bin/node","-e",js],target,env,seconds=60)
+            need(hashes=={n:digest(target/n) for n in PINS},"manager graph changed")
+            if not production:
+                command("manager-typescript",sandbox+["/toolchain/bin/node","node_modules/typescript/bin/tsc",
+                    "--project","tsconfig.json","--noEmitOnError","--incremental","false","--pretty","false"],target,env,seconds=420)
+        install_and_native("manager-full",work,False)
+        install_and_native("manager-production",prod,True)
+        need(counts["manager-production"]==193,"production package count differs")
+        shutil.copytree(work/"dist",prod,dirs_exist_ok=True)
+        shutil.copytree(work/"config",prod/"config")
+        shutil.copyfile(node,prod/"node")
+        (prod/"node").chmod(0o755)
+        need((prod/"main.js").is_file(),"manager output missing")
         return {"status":"PASS","native_hooks":["cpu-features@0.0.4","ssh2@1.11.0"],
-                "manager_suite_files":49,"source_hpo":True}
+                "installed_versions":counts,"manager_typescript":"PASS",
+                "prior_matrix_ci":52797524327,"new_suite_credit":0}
     attempt("manager-integration",manager_stage)
     # Independent fresh audit of the exact accepted manager graph, regardless
     # of whether its local runtime stage could execute.
@@ -611,12 +681,7 @@ try:
         need(all(RESULT["stages"].get("selected-build",{}).get("checks",{}).get(k,{}).get("status")=="PASS" for k in
                  ("sandbox","sass-prebuilt","renderer","typecheck","release","development")),"WebUI build incomplete")
         stage=checkout/"nni_node"
-        need(stage.is_dir() and not stage.is_symlink(),"manager stage missing")
-        # CI creates only a disposable symlink stage. Replace it with actual
-        # files from the exact clean production install and release WebUI.
-        for child in stage.iterdir():
-            need(child.is_symlink() or child.name=="__init__.py","unexpected source stage file")
-        shutil.rmtree(stage)
+        need(not stage.exists() and not stage.is_symlink(),"unexpected existing manager stage")
         shutil.copytree(output/"production",stage,symlinks=False)
         (stage/"__init__.py").write_text('"""NNI node.js modules."""\n')
         shutil.copytree(SCRATCH/"webui-release",stage/"static")
@@ -635,7 +700,12 @@ try:
         need(checked==193,"manager production count differs")
         # Actual setuptools wheel packaging, using pre-staged exact bytes.
         # This deliberately does not invoke legacy unlocked build_ts.
+        command("manager-venv",[py,"-m","venv",buildvenv],SCRATCH,pipenv,seconds=180)
         bp=buildvenv/"bin/python"
+        command("manager-python-deps",[bp,"-m","pip","install","--only-binary=:all:","-r",checkout/"dependencies/required.txt",
+                "setuptools","wheel"],SCRATCH,pipenv,seconds=1200)
+        command("manager-pip-check",[bp,"-m","pip","check"],SCRATCH,pipenv)
+        command("manager-pip-freeze",[bp,"-m","pip","freeze"],SCRATCH,pipenv)
         setup=checkout/"setup.py"
         need(blob(setup.read_bytes())=="2e53815abfaac08bc821365281c9b009195b4d8e","setup.py identity differs")
         dist=runner/"wheel-dist"
@@ -713,6 +783,8 @@ assert Path(nni.__file__).resolve().is_relative_to(site)
 assert Path(nni_node.__file__).resolve().is_relative_to(site)
 assert not Path('/source').exists()
 assert (Path(nni_node.__file__).parent/'static/index.html').is_file()
+assert {name for _,name in socket.if_nameindex()}=={'lo'}
+with socket.socket() as test_socket: test_socket.bind(('127.0.0.1',0))
 print('INSTALLED_PROVENANCE PASS', flush=True)
 """)
         marker="                      'final_metrics': sorted(row.value for row in exported)}))\n"
@@ -819,6 +891,7 @@ print('INSTALLED_PROVENANCE PASS', flush=True)
     attempt("installed-runtime",installed_runtime)
     RESULT["limits"]=["Exact R9 graph reproduced; no automatic topic publication.",
         "Wheel built from exact pre-staged manager/WebUI, not legacy build_ts; release packaging migration still requires review.",
+        "Manager full suite not repeated: previously accepted exact matrix, new native and build gates only.",
         "Local Python dependency resolution recorded, not a lockfile or cross-platform acceptance.",
         "Standalone npm bundled advisories and signed Node update remain unresolved, no security waiver.",
         "Live external providers/clusters/storage remain untested."]
