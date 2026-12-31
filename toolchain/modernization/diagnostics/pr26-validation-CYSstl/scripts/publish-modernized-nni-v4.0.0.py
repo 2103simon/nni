@@ -63,8 +63,20 @@ def check_remote():
     return master
 
 def matching_releases():
-    pages = api("releases?per_page=100", "--paginate", "--slurp")
-    return [r for page in pages for r in page if r["tag_name"] == TAG]
+    # Explicit REST pagination works with older gh releases too.
+    matches = []
+    seen = set()
+    for page in range(1, 1001):
+        rows = api(f"releases?per_page=100&page={page}")
+        need(isinstance(rows, list) and len(rows) <= 100, "invalid release page")
+        for r in rows:
+            need(r["id"] not in seen, "duplicate release in paginated listing")
+            seen.add(r["id"])
+            if r["tag_name"] == TAG:
+                matches.append(r)
+        if len(rows) < 100:
+            return matches
+    raise RuntimeError("release listing exceeded pagination bound")
 
 def absent_release():
     tags = api("git/matching-refs/tags/" + TAG)
@@ -258,8 +270,16 @@ Provenance receipts and tag are unsigned; Python inputs are not fully hash-locke
     api("git/refs", "--method", "POST", "-f", "ref=refs/tags/" + TAG, "-f", "sha=" + SOURCE)
     need(ref("tags/" + TAG) == SOURCE, "tag readback differs")
     say("TAG PASS", TAG)
-    gh("release", "create", TAG, *map(str, files), "--repo", REPO, "--verify-tag",
-       "--draft", "--title", "NNI 4.0.0 — modernized fork", "--notes-file", str(notes),
+    # Use stable REST fields instead of newer gh release-create flags.
+    created = api("releases", "--method", "POST", "-f", "tag_name=" + TAG,
+                  "-f", "target_commitish=" + SOURCE,
+                  "-f", "name=NNI 4.0.0 — modernized fork",
+                  "-f", "body=" + notes.read_text(encoding="utf-8"),
+                  "-F", "draft=true", "-F", "prerelease=false")
+    need(created["tag_name"] == TAG and created["draft"] is True
+         and not created["prerelease"] and not created["assets"], "new draft differs")
+    need(ref("tags/" + TAG) == SOURCE, "tag changed during draft creation")
+    gh("release", "upload", TAG, *map(str, files), "--repo", REPO,
        capture=False, timeout=1800)
     def release_snapshot(draft):
         found = matching_releases()
@@ -276,6 +296,7 @@ Provenance receipts and tag are unsigned; Python inputs are not fully hash-locke
                 need(a["digest"] == "sha256:" + sha, "uploaded asset digest differs: " + name)
         return r
     draft = release_snapshot(True)
+    need(draft["id"] == created["id"], "draft ID changed during upload")
     if any(not a.get("digest") for a in draft["assets"]):
         copied = out / "uploaded-readback"
         copied.mkdir()
@@ -287,7 +308,11 @@ Provenance receipts and tag are unsigned; Python inputs are not fully hash-locke
             need(p.stat().st_size == size and digest(p) == sha, "uploaded readback differs")
     need(ref("heads/master") == ref("tags/" + TAG) == SOURCE, "source boundary changed")
     say("DRAFT ASSET VERIFICATION PASS")
-    gh("release", "edit", TAG, "--repo", REPO, "--draft=false", "--latest", capture=False)
+    # Explicitly publish the verified draft by ID, no modern gh edit flags.
+    edited = api("releases/" + str(draft["id"]), "--method", "PATCH",
+                 "-F", "draft=false", "-F", "prerelease=false", "-f", "make_latest=true")
+    need(edited["id"] == draft["id"] and edited["draft"] is False,
+         "publication response differs")
     published = release_snapshot(False)
     need(published["id"] == draft["id"], "release ID changed")
     report = {"status": "PUBLISHED", "repository": REPO, "tag": TAG, "source": SOURCE, "tree": TREE,
