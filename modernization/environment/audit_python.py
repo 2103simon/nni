@@ -22,7 +22,7 @@ def normalize(name):
         raise ValueError("invalid distribution name")
     return re.sub(r"[-_.]+", "-", name).lower()
 
-def identities(rows, exclude_local=False):
+def identities(rows, exclude_local=False, local_version="999.0.0"):
     result = {}
     local = []
     for row in rows:
@@ -30,14 +30,14 @@ def identities(rows, exclude_local=False):
         if str(Version(version)) != version:
             raise ValueError("noncanonical version for " + name)
         if name == "nni" and exclude_local:
-            if version != "999.0.0":
+            if version != local_version:
                 raise ValueError("unexpected NNI version")
             local.append(version)
             continue
         if name in result:
             raise ValueError("duplicate distribution " + name)
         result[name] = version
-    if exclude_local and local != ["999.0.0"]:
+    if exclude_local and local != [local_version]:
         raise ValueError("local qualification wheel missing")
     if not result:
         raise ValueError("empty inventory")
@@ -83,6 +83,9 @@ try:
     minor = ".".join(map(str,sys.version_info[:2]))
     previous, = [x for x in historical["inventories"] if x["python"].rsplit(".",1)[0] == minor]
     live = json.loads((root/"nni-qualification-artifact/qualification.json").read_text())
+    release = os.environ.get("NNI_CANDIDATE_VERSION", "999.0.0")
+    if live["candidate_version"] != release:
+        raise RuntimeError("candidate version mismatch")
     if live["python"].rsplit(".",1)[0] != minor:
         raise RuntimeError("interpreter inventory mismatch")
     wheel = root/"nni-qualification-artifact"/live["wheel"]["name"]
@@ -92,14 +95,14 @@ try:
     scopes = {
         "positive-control":{"pip":"19.0"},
         "pr30-historical":identities(previous["installed_distributions"],True),
-        "installed-current":identities(inventory(root/"nni-manager-python/bin/python"),True),
+        "installed-current":identities(inventory(root/"nni-manager-python/bin/python"),True,release),
         "pep517-frontend":identities(inventory(root/"nni-pep517/venv/bin/python")),
         "locked-pipeline-build":identities(inventory(root/"nni-locked-pipeline/work/runner/build-python/bin/python")),
     }
-    if scopes["installed-current"] != identities(live["installed_distributions"],True):
+    if scopes["installed-current"] != identities(live["installed_distributions"],True,release):
         raise RuntimeError("installed qualification inventory changed")
     summary.update({"python":live["python"],"head":live["head"],"tree":live["tree"],"wheel":live["wheel"],
-        "historical_job":previous["job"],"excluded_local_project":"nni==999.0.0; local source qualification separate"})
+        "historical_job":previous["job"],"excluded_local_project":f"nni=={release}; local source qualification separate"})
     for name, packages in scopes.items():
         summary["reports"].append(audit(name,packages))
     if not summary["reports"][0]["findings"]:

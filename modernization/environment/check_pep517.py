@@ -16,6 +16,9 @@ from packaging.requirements import Requirement
 
 repo = Path(__file__).resolve().parents[2]
 mode, output = sys.argv[1:]
+release = os.environ.get("NNI_CANDIDATE_VERSION", "999.0.0")
+from packaging.version import Version
+assert str(Version(release)) == release and len(Version(release).release) == 3 and not Version(release).is_prerelease and not Version(release).is_postrelease and not Version(release).local
 out = Path(output).resolve()
 assert out.is_dir() and not out.is_relative_to(repo)
 assert Path.cwd() == repo
@@ -44,7 +47,7 @@ if mode == "metadata":
     assert prior.count(b"filelock < 3.12\n") == 1
     assert (repo / "dependencies/required.txt").read_bytes() == prior.replace(b"filelock < 3.12\n", b"filelock == 4.3.0\n")
     assert sum(Requirement(r).name.lower() == "filelock" and str(Requirement(r).specifier) == "==4.3.0" for r in original["install_requires"]) == 1
-    for version, filename in (("999.dev0", "dev-metadata.json"), ("999.0.0", "release-metadata.json")):
+    for version, filename in (("999.dev0", "dev-metadata.json"), (release, "release-metadata.json")):
         report = json.loads((out / filename).read_text())
         assert len(report["install"]) == 1
         meta = report["install"][0]["metadata"]
@@ -64,7 +67,7 @@ if mode == "metadata":
     print("PEP517_METADATA PASS both versions, approved requirements/extras (filelock repair only); Python 3.11-3.15 range")
 elif mode == "wheel":
     files = list(out.glob("nni-*.whl"))
-    assert len(files) == 1 and files[0].name == "nni-999.0.0-py3-none-linux_x86_64.whl"
+    assert len(files) == 1 and files[0].name == f"nni-{release}-py3-none-linux_x86_64.whl"
     stage = repo / "nni_node"
     lock = json.loads((repo / "ts/nni_manager/package-lock.json").read_text())
     with zipfile.ZipFile(files[0]) as z:
@@ -80,15 +83,19 @@ elif mode == "wheel":
                 data = z.read(name)
                 assert h == "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
                 assert int(size) == len(data)
-        meta = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/METADATA"))
-        assert meta["Version"] == "999.0.0"
+        meta = BytesParser().parsebytes(z.read(f"nni-{release}.dist-info/METADATA"))
+        assert meta["Version"] == release
+        assert meta["Name"] == "nni"
+        assert json.loads(z.read("nni_node/package.json"))["version"] == release
+        node_lock = json.loads(z.read("nni_node/package-lock.json"))
+        assert node_lock["version"] == node_lock["packages"][""]["version"] == release
         lock_req = [Requirement(r) for r in meta.get_all("Requires-Dist", []) if Requirement(r).name.lower() == "filelock"]
         assert len(lock_req) == 1 and str(lock_req[0].specifier) == "==4.3.0"
         from packaging.specifiers import SpecifierSet
         assert SpecifierSet(meta["Requires-Python"]) == SpecifierSet(">=3.11,<3.16")
-        tags = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/WHEEL"))
+        tags = BytesParser().parsebytes(z.read(f"nni-{release}.dist-info/WHEEL"))
         assert tags.get_all("Tag") == ["py3-none-linux_x86_64"]
-        assert b"nnictl = nni.tools.nnictl.nnictl:parse_args" in z.read("nni-999.0.0.dist-info/entry_points.txt")
+        assert b"nnictl = nni.tools.nnictl.nnictl:parse_args" in z.read(f"nni-{release}.dist-info/entry_points.txt")
         production = 0
         for loc, entry in lock["packages"].items():
             if not loc:

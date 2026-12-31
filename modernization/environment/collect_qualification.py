@@ -17,9 +17,10 @@ assert sys.implementation.name == "cpython" and (3, 11) <= sys.version_info[:2] 
 repo = Path(__file__).resolve().parents[2]
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
 tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=repo, text=True).strip()
+release = os.environ.get("NNI_CANDIDATE_VERSION", "999.0.0")
 wheel, = (root / "nni-pep517/wheels").glob("nni-*.whl")
-assert wheel.name == "nni-999.0.0-py3-none-linux_x86_64.whl"
-assert importlib.metadata.version("nni") == "999.0.0"
+assert wheel.name == f"nni-{release}-py3-none-linux_x86_64.whl"
+assert importlib.metadata.version("nni") == release
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -30,7 +31,10 @@ assert digest(dest / wheel.name) == digest(wheel)
 # Distribution names and versions only; do not capture raw environment,
 # credentials, provider output, config files or pip direct-URL metadata.
 report = {
-    "purpose": "CI qualification only; not a release",
+    "purpose": "Unpublished candidate; no release authorization",
+    "candidate_version": release,
+    "github_run_id": os.environ["GITHUB_RUN_ID"],
+    "github_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
     "head": head, "tree": tree,
     "python": platform.python_version(),
     "implementation": sys.implementation.name,
