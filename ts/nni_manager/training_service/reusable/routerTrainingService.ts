@@ -6,6 +6,8 @@ import { MethodNotImplementedError } from 'common/errors';
 import { ExperimentConfig, RemoteConfig, KubeflowConfig, FrameworkControllerConfig } from 'common/experimentConfig';
 import { TrainingService, TrialJobApplicationForm, TrialJobDetail, TrialJobMetric } from 'common/trainingService';
 import { delay } from 'common/utils';
+import { getExperimentId } from 'common/experimentStartupInfo';
+import { createManagerKubernetesBinding } from 'common/httpKubernetesManagerBinding';
 import { KubeflowTrainingService } from '../kubernetes/kubeflow/kubeflowTrainingService';
 import { FrameworkControllerTrainingService } from '../kubernetes/frameworkcontroller/frameworkcontrollerTrainingService';
 import { TrialDispatcher } from './trialDispatcher';
@@ -26,9 +28,11 @@ class RouterTrainingService implements TrainingService {
         if (platform === 'remote' && (<RemoteConfig>config.trainingService).reuseMode === false) {
             throw new Error('Unexpected: non-reuse remote enters RouterTrainingService');
         } else if (platform === 'kubeflow' && (<KubeflowConfig>config.trainingService).reuseMode === false) {
-            instance.internalTrainingService = new KubeflowTrainingService();
+            const binding = createManagerKubernetesBinding(getExperimentId(), 'trialId');
+            try { instance.internalTrainingService = new KubeflowTrainingService(binding); } catch (error) { binding.close(); throw error; }
         } else if (platform === 'frameworkcontroller' && (<FrameworkControllerConfig>config.trainingService).reuseMode === false) {
-            instance.internalTrainingService = new FrameworkControllerTrainingService();
+            const binding = createManagerKubernetesBinding(getExperimentId(), 'trialId');
+            try { instance.internalTrainingService = new FrameworkControllerTrainingService(binding); } catch (error) { binding.close(); throw error; }
         } else {
             instance.internalTrainingService = await TrialDispatcher.construct(config);
         }

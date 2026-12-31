@@ -2,21 +2,21 @@
 // Licensed under the MIT license.
 
 import { execCommand } from 'common/exec_command';
+import { readKubernetesRegistryCredential } from 'common/httpKubernetesRegistryCredential';
+import { readKubernetesEnvironmentStatus } from 'common/httpKubernetesEnvironmentStatus';
 import path from 'path';
-import azureStorage from 'azure-storage';
+import type { KubernetesReusableBinding } from 'common/httpKubernetesReusableBindingCandidate';
 import {Base64} from 'js-base64';
 import {String} from 'typescript-string-operations';
 import { ExperimentStartupInfo } from 'common/experimentStartupInfo';
 import { getLogger, Logger } from 'common/log';
 import { EnvironmentInformation, EnvironmentService } from 'training_service/reusable/environment';
 import {GeneralK8sClient, KubernetesCRDClient} from 'training_service/kubernetes/kubernetesApiClient';
-import {AzureStorageClientUtility} from 'training_service/kubernetes/azureStorageClientUtils';
-import { KubeflowJobStatus } from 'training_service/kubernetes/kubeflow/kubeflowConfig';
-import {delay, uniqueString} from 'common/utils';
-const fs = require('fs');
+import {AzureStorageClientUtility, OwnedAzureFiles, readAzureStorageKey} from 'training_service/kubernetes/azureStorageClientUtils';
+import {uniqueString} from 'common/utils';
 
 export class KubernetesEnvironmentService extends EnvironmentService {
-    protected azureStorageClient?: azureStorage.FileService;
+    protected azureStorageClient?: OwnedAzureFiles;
     protected azureStorageShare?: string;
     protected azureStorageSecretName?: string;
     protected azureStorageAccountName?: string;
@@ -33,16 +33,22 @@ export class KubernetesEnvironmentService extends EnvironmentService {
     protected environmentWorkingFolder: string;
     protected nfsRootDir: string;
 
-    constructor(_config: any, info: ExperimentStartupInfo) {
+    constructor(_config: any, info: ExperimentStartupInfo, protected readonly deployment: KubernetesReusableBinding) {
         super();
         this.CONTAINER_MOUNT_PATH = '/tmp/mount';
-        this.genericK8sClient = new GeneralK8sClient();
+        if (deployment.binding.app !== this.NNI_KUBERNETES_TRIAL_LABEL || deployment.binding.experiment !== info.experimentId || deployment.binding.selectorKind !== 'envId' || deployment.snapshot().closed) {
+            throw new Error('Invalid Kubernetes environment binding');
+        }
+        this.genericK8sClient = new GeneralK8sClient(deployment.binding);
+        this.genericK8sClient.setNamespace = _config.namespace ?? deployment.namespace;
         this.experimentRootDir = info.logDir;
         this.environmentLocalTempFolder = path.join(this.experimentRootDir, "environment-temp");
         this.nfsRootDir = path.join(this.experimentRootDir, "nfs-root");
         this.experimentId = info.experimentId;
         this.environmentWorkingFolder = path.join(this.CONTAINER_MOUNT_PATH, 'nni', this.experimentId);
     }
+
+    public override closeTransport(): void { this.deployment.close(); }
 
     public get environmentMaintenceLoopInterval(): number {
         return 5000;
@@ -58,33 +64,28 @@ export class KubernetesEnvironmentService extends EnvironmentService {
 
     protected async createAzureStorage(vaultName: string, valutKeyName: string): Promise<void> {
         try {
-            const result: any = await execCommand(`az keyvault secret show --name ${valutKeyName} --vault-name ${vaultName}`);
-            if (result.stderr) {
-                const errorMessage: string = result.stderr;
-                this.log.error(errorMessage);
-
-                return Promise.reject(errorMessage);
-            }
-            const storageAccountKey: any = JSON.parse(result.stdout).value;
+            const storageAccountKey = await readAzureStorageKey(vaultName, valutKeyName);
             if (this.azureStorageAccountName === undefined) {
                 throw new Error('azureStorageAccountName not initialized!');
             }
             //create storage client
-            this.azureStorageClient = azureStorage.createFileService(this.azureStorageAccountName, storageAccountKey);
-            await AzureStorageClientUtility.createShare(this.azureStorageClient, this.azureStorageShare);
+            const storageClient = new OwnedAzureFiles(this.azureStorageAccountName, storageAccountKey);
+            if (!await AzureStorageClientUtility.createShare(storageClient, this.azureStorageShare)) {
+                throw new Error('Azure share creation failed');
+            }
             //create sotrage secret
-            this.azureStorageSecretName = String.Format('nni-secret-{0}', uniqueString(8)
+            const secretName = String.Format('nni-secret-{0}', uniqueString(8)
                 .toLowerCase());
             if (this.genericK8sClient === undefined) {
                 throw new Error("genericK8sClient undefined!");
             }
             const namespace = this.genericK8sClient.getNamespace ?? "default";
-            await this.genericK8sClient.createSecret(
+            const created = await this.genericK8sClient.createSecret(
                 {
                     apiVersion: 'v1',
                     kind: 'Secret',
                     metadata: {
-                        name: this.azureStorageSecretName,
+                        name: secretName,
                         namespace: namespace,
                         labels: {
                             app: this.NNI_KUBERNETES_TRIAL_LABEL,
@@ -98,10 +99,11 @@ export class KubernetesEnvironmentService extends EnvironmentService {
                     }
                 }
             );
-        } catch (error) {
-            this.log.error(error);
-
-            return Promise.reject(error);
+            if (!created) { throw new Error('Azure Secret creation failed'); }
+            this.azureStorageClient = storageClient;
+            this.azureStorageSecretName = secretName;
+        } catch {
+            throw new Error('Azure storage provisioning failed');
         }
 
         return Promise.resolve();
@@ -117,34 +119,14 @@ export class KubernetesEnvironmentService extends EnvironmentService {
         if (this.azureStorageClient === undefined) {
             throw new Error('azureStorageClient is not initialized');
         }
-        let retryCount: number = 1;
-        if (uploadRetryCount) {
-            retryCount = uploadRetryCount;
-        }
-        let uploadSuccess: boolean = false;
-        let folderUriInAzure = '';
         try {
-            do {
-                uploadSuccess = await AzureStorageClientUtility.uploadDirectory(
-                    this.azureStorageClient,
-                    `${destDirectory}`,
-                    this.azureStorageShare,
-                    `${srcDirectory}`);
-                if (!uploadSuccess) {
-                    //wait for 5 seconds to re-upload files
-                    await delay(5000);
-                    this.log.info('Upload failed, Retry: upload files to azure-storage');
-                } else {
-                    folderUriInAzure = `https://${this.azureStorageAccountName}.file.core.windows.net/${this.azureStorageShare}/${destDirectory}`;
-                    break;
-                }
-            } while (retryCount-- >= 0)
-        } catch (error) {
-            this.log.error(error);
-            //return a empty url when got error
-            return Promise.resolve('');
+            if (!await AzureStorageClientUtility.uploadDirectory(this.azureStorageClient, destDirectory,
+                this.azureStorageShare, srcDirectory, uploadRetryCount ?? 2)) { return ''; }
+            return `https://${this.azureStorageAccountName}.file.core.windows.net/${this.azureStorageShare}/${destDirectory}`;
+        } catch {
+            this.log.error('Azure directory upload failed');
+            return '';
         }
-        return Promise.resolve(folderUriInAzure);
     }
 
     protected async createNFSStorage(nfsServer: string, nfsPath: string): Promise<void> {
@@ -178,7 +160,7 @@ export class KubernetesEnvironmentService extends EnvironmentService {
         if (filePath === undefined || filePath === '') {
             return undefined;
         }
-        const body = fs.readFileSync(filePath).toString('base64');
+        const body = readKubernetesRegistryCredential(filePath);
         const registrySecretName = String.Format('nni-secret-{0}', uniqueString(8)
             .toLowerCase());
         const namespace = this.genericK8sClient.getNamespace ?? "default";
@@ -205,32 +187,17 @@ export class KubernetesEnvironmentService extends EnvironmentService {
 
 
     public async refreshEnvironmentsStatus(environments: EnvironmentInformation[]): Promise<void> {
-        environments.forEach(async (environment) => {
-            if (this.kubernetesCRDClient === undefined) {
-                throw new Error("kubernetesCRDClient undefined")
+        const client = this.kubernetesCRDClient;
+        if (!client) { throw new Error('Kubernetes CRD client not initialized'); }
+        const pending = environments.filter(environment => !['SUCCEEDED', 'FAILED', 'USER_CANCELED'].includes(environment.status));
+        const outcomes = await Promise.allSettled(pending.map(async environment => {
+            const name = ('nniexp' + this.experimentId + 'env' + environment.id).toLowerCase();
+            const status = readKubernetesEnvironmentStatus(await client.getKubernetesJob(name), false);
+            if (status !== undefined && !['SUCCEEDED', 'FAILED', 'USER_CANCELED'].includes(environment.status)) {
+                environment.setStatus(status);
             }
-            const kubeflowJobName: string = `nniexp${this.experimentId}env${environment.id}`.toLowerCase();
-            const kubernetesJobInfo = await this.kubernetesCRDClient.getKubernetesJob(kubeflowJobName);
-            if (kubernetesJobInfo.status && kubernetesJobInfo.status.conditions) {
-                const latestCondition: any = kubernetesJobInfo.status.conditions[kubernetesJobInfo.status.conditions.length - 1];
-                const tfJobType: KubeflowJobStatus = <KubeflowJobStatus>latestCondition.type;
-                switch (tfJobType) {
-                    case 'Created':
-                        environment.setStatus('WAITING');
-                        break;
-                    case 'Running':
-                        environment.setStatus('RUNNING');
-                        break;
-                    case 'Failed':
-                        environment.setStatus('FAILED');
-                        break;
-                    case  'Succeeded':
-                        environment.setStatus('SUCCEEDED');
-                        break;
-                    default:
-                }
-            }
-        });
+        }));
+        if (outcomes.some(outcome => outcome.status === 'rejected')) { throw new Error('Kubernetes environment status collection failed'); }
     }
 
     public async startEnvironment(_environment: EnvironmentInformation): Promise<void> {

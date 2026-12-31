@@ -8,6 +8,7 @@ import { IocShim } from 'common/ioc_shim';
 import { DataStore, MetricDataRecord, MetricType, TrialJobInfo } from '../common/datastore';
 import { NNIError } from '../common/errors';
 import { getExperimentId } from '../common/experimentStartupInfo';
+import { createManagerKubernetesBinding } from 'common/httpKubernetesManagerBinding';
 import globals from 'common/globals';
 import { Logger, getLogger } from '../common/log';
 import {
@@ -313,12 +314,14 @@ class NNIManager implements Manager {
             switch (key) {
                 case 'kubeflow_config': {
                     const kubeflowModule = await import('../training_service/kubernetes/kubeflow/kubeflowTrainingService');
-                    this.trainingService = new kubeflowModule.KubeflowTrainingService();
+                    const binding = createManagerKubernetesBinding(getExperimentId(), 'trialId');
+                    try { this.trainingService = new kubeflowModule.KubeflowTrainingService(binding); } catch (error) { binding.close(); throw error; }
                     break;
                 }
                 case 'frameworkcontroller_config': {
                     const fcModule = await import('../training_service/kubernetes/frameworkcontroller/frameworkcontrollerTrainingService');
-                    this.trainingService = new fcModule.FrameworkControllerTrainingService();
+                    const binding = createManagerKubernetesBinding(getExperimentId(), 'trialId');
+                    try { this.trainingService = new fcModule.FrameworkControllerTrainingService(binding); } catch (error) { binding.close(); throw error; }
                     break;
                 }
                 default:
@@ -528,10 +531,12 @@ class NNIManager implements Manager {
             return await module_.RouterTrainingService.construct(config);
         } else if (platform === 'kubeflow') {
             const module_ = await import('../training_service/kubernetes/kubeflow/kubeflowTrainingService');
-            return new module_.KubeflowTrainingService();
+            const binding = createManagerKubernetesBinding(getExperimentId(), 'trialId');
+            try { return new module_.KubeflowTrainingService(binding); } catch (error) { binding.close(); throw error; }
         } else if (platform === 'frameworkcontroller') {
             const module_ = await import('../training_service/kubernetes/frameworkcontroller/frameworkcontrollerTrainingService');
-            return new module_.FrameworkControllerTrainingService();
+            const binding = createManagerKubernetesBinding(getExperimentId(), 'trialId');
+            try { return new module_.FrameworkControllerTrainingService(binding); } catch (error) { binding.close(); throw error; }
         } else {
             this.pollInterval = 0.5;
             const module_ = await import('../training_service/v3/compat');

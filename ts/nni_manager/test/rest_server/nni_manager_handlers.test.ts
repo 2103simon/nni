@@ -3,8 +3,10 @@
 
 'use strict';
 
-import { assert, expect } from 'chai';
-import request from 'request';
+import { expect } from 'chai';
+import { mkdtempSync, rmSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { IocShim } from 'common/ioc_shim';
 import { Database, DataStore } from '../../common/datastore';
@@ -28,13 +30,15 @@ let restServer: RestServer;
 describe('Unit test for rest handler', () => {
 
     let ROOT_URL: string;
+    let datastoreDirectory: string | undefined;
 
     before(async () => {
         ExpsMgrHelpers.setExperimentsManager(new MockedExperimentManager());
         prepareUnitTest();
         IocShim.clear();
         IocShim.bind(Database, SqlDB);
-        IocShim.bind(DataStore, MockedDataStore);
+        datastoreDirectory = mkdtempSync(path.join(tmpdir(), 'nni-rest-datastore-'));
+        IocShim.bindInstance(DataStore, new MockedDataStore(datastoreDirectory));
         IocShim.bind(TrainingService, MockedTrainingService);
         IocShim.bind(Manager, MockedNNIManager);
         IocShim.bind(TensorboardManager, MockTensorboardManager);
@@ -46,91 +50,65 @@ describe('Unit test for rest handler', () => {
     });
 
     after(() => {
-        restServer.shutdown();
-        cleanupUnitTest();
+        try {
+            restServer.shutdown();
+            cleanupUnitTest();
+        } finally {
+            if (datastoreDirectory !== undefined) { rmSync(datastoreDirectory, { recursive: true, force: true }); }
+        }
     });
 
-    it('Test GET check-status', (done: Mocha.Done) => {
-        request.get(`${ROOT_URL}/check-status`, (err: Error, res: request.Response) => {
-            if (err) {
-                assert.fail(err.message);
-            } else {
-                expect(res.statusCode).to.equal(200);
-            }
-            done();
-        });
+    it('Test GET check-status', async () => {
+        const res = await fetch(`${ROOT_URL}/check-status`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        expect(res.status).to.equal(200);
+        await res.text();
+        expect(datastoreDirectory).to.be.a('string');
+        expect(readdirSync(datastoreDirectory!).sort()).to.deep.equal(['metrics.json', 'trial_jobs.json']);
+        const metrics = JSON.parse(readFileSync(path.join(datastoreDirectory!, 'metrics.json'), 'utf8'));
+        const trials = JSON.parse(readFileSync(path.join(datastoreDirectory!, 'trial_jobs.json'), 'utf8'));
+        expect(metrics.name).to.equal('metrics');
+        expect(trials.name).to.equal('trial_jobs');
+        expect(metrics.data).to.have.length(1);
+        expect(trials.data).to.have.length(1);
     });
 
-    it('Test GET trial-jobs/:id', (done: Mocha.Done) => {
-        request.get(`${ROOT_URL}/trial-jobs/1234`, (err: Error, res: request.Response, body: any) => {
-            if (err) {
-                assert.fail(err.message);
-            } else {
-                expect(res.statusCode).to.equal(200);
-                expect(JSON.parse(body).trialJobId).to.equal('1234');
-            }
-            done();
-        });
+    it('Test GET trial-jobs/:id', async () => {
+        const res = await fetch(`${ROOT_URL}/trial-jobs/1234`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        expect(res.status).to.equal(200);
+        expect((await res.json() as { trialJobId: string }).trialJobId).to.equal('1234');
     });
 
-    it('Test GET experiment', (done: Mocha.Done) => {
-        request.get(`${ROOT_URL}/experiment`, (err: Error, res: request.Response) => {
-            if (err) {
-                assert.fail(err.message);
-            } else {
-                expect(res.statusCode).to.equal(200);
-            }
-            done();
-        });
+    it('Test GET experiment', async () => {
+        const res = await fetch(`${ROOT_URL}/experiment`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        expect(res.status).to.equal(200);
+        await res.text();
     });
 
-    it('Test GET trial-jobs', (done: Mocha.Done) => {
-        request.get(`${ROOT_URL}/trial-jobs`, (err: Error, res: request.Response) => {
-            expect(res.statusCode).to.equal(200);
-            if (err) {
-                assert.fail(err.message);
-            }
-            done();
-        });
+    it('Test GET trial-jobs', async () => {
+        const res = await fetch(`${ROOT_URL}/trial-jobs`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        expect(res.status).to.equal(200);
+        await res.text();
     });
 
-    it('Test GET experiments-info', (done: Mocha.Done) => {
-        request.get(`${ROOT_URL}/experiments-info`, (err: Error, res: request.Response) => {
-            expect(res.statusCode).to.equal(200);
-            if (err) {
-                assert.fail(err.message);
-            }
-            done();
-        });
+    it('Test GET experiments-info', async () => {
+        const res = await fetch(`${ROOT_URL}/experiments-info`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        expect(res.status).to.equal(200);
+        await res.text();
     });
 
-    it('Test change concurrent-trial-jobs', (done: Mocha.Done) => {
-        request.get(`${ROOT_URL}/experiment`, (err: Error, res: request.Response, body: any) => {
-            if (err) {
-                assert.fail(err.message);
-            } else {
-                expect(res.statusCode).to.equal(200);
-                const profile: ExperimentProfile = JSON.parse(body);
-                if (profile.params && profile.params.trialConcurrency) {
-                    profile.params.trialConcurrency = 10;
-                }
-
-                const req: request.Options = {
-                    uri: `${ROOT_URL}/experiment?update_type=TRIAL_CONCURRENCY`,
-                    method: 'PUT',
-                    json: true,
-                    body: profile
-                };
-                request(req, (error: Error, response: request.Response) => {
-                    if (error) {
-                        assert.fail(error.message);
-                    } else {
-                        expect(response.statusCode).to.equal(200);
-                    }
-                    done();
-                });
-            }
+    it('Test change concurrent-trial-jobs', async () => {
+        const res = await fetch(`${ROOT_URL}/experiment`, { signal: AbortSignal.timeout(10000), redirect: 'error' });
+        expect(res.status).to.equal(200);
+        const profile: ExperimentProfile = await res.json() as ExperimentProfile;
+        if (profile.params && profile.params.trialConcurrency) {
+            profile.params.trialConcurrency = 10;
+        }
+        const response = await fetch(`${ROOT_URL}/experiment?update_type=TRIAL_CONCURRENCY`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile),
+            signal: AbortSignal.timeout(10000), redirect: 'error'
         });
+        expect(response.status).to.equal(200);
+        await response.text();
     });
 
     // Characterize the existing REST forwarding contract with a mocked manager.

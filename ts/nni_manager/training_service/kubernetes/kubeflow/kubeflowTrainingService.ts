@@ -5,6 +5,7 @@ import assert from 'assert';
 import { execCommand } from 'common/exec_command';
 import fs from 'fs';
 import path from 'path';
+import type { KubernetesReusableBinding } from 'common/httpKubernetesReusableBindingCandidate';
 
 import { getExperimentId } from 'common/experimentStartupInfo';
 import {
@@ -33,10 +34,9 @@ class KubeflowTrainingService extends KubernetesTrainingService implements Kuber
     private kubeflowTrialConfig?: KubeflowTrialConfig;
     private readonly kubeflowJobInfoCollector: KubeflowJobInfoCollector;
 
-    constructor() {
-        super();
+    constructor(deployment: KubernetesReusableBinding) {
+        super(deployment);
         this.kubeflowJobInfoCollector = new KubeflowJobInfoCollector(this.trialJobsMap);
-        this.experimentId = getExperimentId();
         this.log.info('Construct Kubeflow training service.');
     }
 
@@ -116,7 +116,7 @@ class KubeflowTrainingService extends KubernetesTrainingService implements Kuber
             case TrialConfigMetadataKey.KUBEFLOW_CLUSTER_CONFIG: {
                 const kubeflowClusterJsonObject: object = JSON.parse(value);
                 this.kubeflowClusterConfig = KubeflowClusterConfigFactory.generateKubeflowClusterConfig(kubeflowClusterJsonObject);
-                this.genericK8sClient.setNamespace = this.kubeflowClusterConfig.namespace ?? "default";
+                this.genericK8sClient.setNamespace = this.kubeflowClusterConfig.namespace ?? this.deployment.namespace;
                 if (this.kubeflowClusterConfig.storageType === 'azureStorage') {
                     const azureKubeflowClusterConfig: KubeflowClusterConfigAzure = <KubeflowClusterConfigAzure>this.kubeflowClusterConfig;
                     this.azureStorageAccountName = azureKubeflowClusterConfig.azureStorage.accountName;
@@ -133,8 +133,8 @@ class KubeflowTrainingService extends KubernetesTrainingService implements Kuber
                     );
                 }
                 this.kubernetesCRDClient = KubeflowOperatorClientFactory.createClient(
-                    this.kubeflowClusterConfig.operator, this.kubeflowClusterConfig.apiVersion);
-                this.kubernetesCRDClient.namespace = this.kubeflowClusterConfig.namespace ?? "default";
+                    this.kubeflowClusterConfig.operator, this.kubeflowClusterConfig.apiVersion, this.deployment.binding);
+                this.kubernetesCRDClient.namespace = this.kubeflowClusterConfig.namespace ?? this.deployment.namespace;
                 break;
             }
             case TrialConfigMetadataKey.TRIAL_CONFIG: {

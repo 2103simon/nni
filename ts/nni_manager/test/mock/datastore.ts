@@ -5,6 +5,7 @@
 
 import { assert } from 'console';
 import * as fs from 'fs';
+import path from 'node:path';
 import { Deferred } from 'ts-deferred';
 
 import { DataStore, MetricData, MetricDataRecord, MetricType,
@@ -79,9 +80,15 @@ class SimpleDb {
 
 class MockedDataStore implements DataStore {
 
-    private dbExpProfile: SimpleDb = new SimpleDb('exp_profile', './exp_profile.json');
-    private dbTrialJobs: SimpleDb = new SimpleDb('trial_jobs', './trial_jobs.json');
-    private dbMetrics: SimpleDb = new SimpleDb('metrics', './metrics.json');
+    private dbExpProfile: SimpleDb;
+    private dbTrialJobs: SimpleDb;
+    private dbMetrics: SimpleDb;
+
+    constructor(directory = '.') {
+        this.dbExpProfile = new SimpleDb('exp_profile', path.join(directory, 'exp_profile.json'));
+        this.dbTrialJobs = new SimpleDb('trial_jobs', path.join(directory, 'trial_jobs.json'));
+        this.dbMetrics = new SimpleDb('metrics', path.join(directory, 'metrics.json'));
+    }
 
     trailJob1 = {
         event: 'ADD_CUSTOMIZED',

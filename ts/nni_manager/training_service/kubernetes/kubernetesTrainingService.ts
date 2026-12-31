@@ -2,9 +2,10 @@
 // Licensed under the MIT license.
 
 import { execCommand } from 'common/exec_command';
+import { readKubernetesRegistryCredential } from 'common/httpKubernetesRegistryCredential';
 import path from 'path';
+import type { KubernetesReusableBinding } from 'common/httpKubernetesReusableBindingCandidate';
 
-import azureStorage from 'azure-storage';
 import {EventEmitter} from 'events';
 import {Base64} from 'js-base64';
 import {String} from 'typescript-string-operations';
@@ -14,14 +15,13 @@ import {getLogger, Logger} from 'common/log';
 import {
     NNIManagerIpConfig, TrialJobDetail, TrialJobMetric
 } from 'common/trainingService';
-import {delay, getExperimentRootDir, getIPV4Address, getJobCancelStatus, getVersion, uniqueString} from 'common/utils';
-import {AzureStorageClientUtility} from './azureStorageClientUtils';
+import {getExperimentRootDir, getIPV4Address, getJobCancelStatus, getVersion, uniqueString} from 'common/utils';
+import {AzureStorageClientUtility, OwnedAzureFiles, readAzureStorageKey} from './azureStorageClientUtils';
 import {GeneralK8sClient, KubernetesCRDClient} from './kubernetesApiClient';
 import {KubernetesClusterConfig} from './kubernetesConfig';
 import {kubernetesScriptFormat, KubernetesTrialJobDetail} from './kubernetesData';
 import {KubernetesJobRestServer} from './kubernetesJobRestServer';
 
-const fs = require('fs');
 
 /**
  * Training Service implementation for Kubernetes
@@ -37,7 +37,7 @@ abstract class KubernetesTrainingService {
     protected experimentId!: string;
     protected kubernetesRestServerPort?: number;
     protected readonly CONTAINER_MOUNT_PATH: string;
-    protected azureStorageClient?: azureStorage.FileService;
+    protected azureStorageClient?: OwnedAzureFiles;
     protected azureStorageShare?: string;
     protected azureStorageSecretName?: string;
     protected azureStorageAccountName?: string;
@@ -51,7 +51,7 @@ abstract class KubernetesTrainingService {
     protected copyExpCodeDirPromise?: Promise<string>;
     protected expContainerCodeFolder: string;
 
-    constructor() {
+    constructor(protected readonly deployment: KubernetesReusableBinding) {
         this.log = getLogger('KubernetesTrainingService');
         this.metricsEmitter = new EventEmitter();
         this.trialJobsMap = new Map<string, KubernetesTrialJobDetail>();
@@ -59,7 +59,10 @@ abstract class KubernetesTrainingService {
         this.experimentId = getExperimentId();
         this.CONTAINER_MOUNT_PATH = '/tmp/mount';
         this.expContainerCodeFolder = path.join(this.CONTAINER_MOUNT_PATH, 'nni', this.experimentId, 'nni-code');
-        this.genericK8sClient = new GeneralK8sClient();
+        if (deployment.binding.app !== this.NNI_KUBERNETES_TRIAL_LABEL || deployment.binding.experiment !== this.experimentId || deployment.snapshot().closed) {
+            throw new Error('Invalid Kubernetes deployment binding');
+        }
+        this.genericK8sClient = new GeneralK8sClient(deployment.binding);
         this.logCollection = 'none';
     }
 
@@ -140,7 +143,7 @@ abstract class KubernetesTrainingService {
             await this.kubernetesCRDClient.deleteKubernetesJob(new Map(
                 [
                     ['app', this.NNI_KUBERNETES_TRIAL_LABEL],
-                    ['expId', getExperimentId()],
+                    ['expId', this.experimentId],
                     ['trialId', trialJobId]
                 ]
             ));
@@ -158,6 +161,10 @@ abstract class KubernetesTrainingService {
     }
 
     public async cleanUp(): Promise<void> {
+        try { await this.cleanUpOwned(); } finally { this.deployment.close(); }
+    }
+
+    private async cleanUpOwned(): Promise<void> {
         this.stopping = true;
 
         // First, cancel all running kubernetes jobs
@@ -178,7 +185,7 @@ abstract class KubernetesTrainingService {
                 await this.kubernetesCRDClient.deleteKubernetesJob(new Map(
                     [
                         ['app', this.NNI_KUBERNETES_TRIAL_LABEL],
-                        ['expId', getExperimentId()]
+                        ['expId', this.experimentId]
                     ]
                 ));
             }
@@ -212,31 +219,26 @@ abstract class KubernetesTrainingService {
 
     protected async createAzureStorage(vaultName: string, valutKeyName: string): Promise<void> {
         try {
-            const result: any = await execCommand(`az keyvault secret show --name ${valutKeyName} --vault-name ${vaultName}`);
-            if (result.stderr) {
-                const errorMessage: string = result.stderr;
-                this.log.error(errorMessage);
-
-                return Promise.reject(errorMessage);
-            }
-            const storageAccountKey: any = JSON.parse(result.stdout).value;
+            const storageAccountKey = await readAzureStorageKey(vaultName, valutKeyName);
             if (this.azureStorageAccountName === undefined) {
                 throw new Error('azureStorageAccountName not initialized!');
             }
             //create storage client
-            this.azureStorageClient = azureStorage.createFileService(this.azureStorageAccountName, storageAccountKey);
-            await AzureStorageClientUtility.createShare(this.azureStorageClient, this.azureStorageShare);
+            const storageClient = new OwnedAzureFiles(this.azureStorageAccountName, storageAccountKey);
+            if (!await AzureStorageClientUtility.createShare(storageClient, this.azureStorageShare)) {
+                throw new Error('Azure share creation failed');
+            }
             //create sotrage secret
-            this.azureStorageSecretName = String.Format('nni-secret-{0}', uniqueString(8)
+            const secretName = String.Format('nni-secret-{0}', uniqueString(8)
                 .toLowerCase());
 
             const namespace = this.genericK8sClient.getNamespace ?? "default";
-            await this.genericK8sClient.createSecret(
+            const created = await this.genericK8sClient.createSecret(
                 {
                     apiVersion: 'v1',
                     kind: 'Secret',
                     metadata: {
-                        name: this.azureStorageSecretName,
+                        name: secretName,
                         namespace: namespace,
                         labels: {
                             app: this.NNI_KUBERNETES_TRIAL_LABEL,
@@ -250,10 +252,11 @@ abstract class KubernetesTrainingService {
                     }
                 }
             );
-        } catch (error) {
-            this.log.error(error);
-
-            return Promise.reject(error);
+            if (!created) { throw new Error('Azure Secret creation failed'); }
+            this.azureStorageClient = storageClient;
+            this.azureStorageSecretName = secretName;
+        } catch {
+            throw new Error('Azure storage provisioning failed');
         }
 
         return Promise.resolve();
@@ -327,7 +330,7 @@ abstract class KubernetesTrainingService {
         if (filePath === undefined || filePath === '') {
             return undefined;
         }
-        const body = fs.readFileSync(filePath).toString('base64');
+        const body = readKubernetesRegistryCredential(filePath);
         const registrySecretName = String.Format('nni-secret-{0}', uniqueString(8)
             .toLowerCase());
         const namespace = this.genericK8sClient.getNamespace ?? "default";
@@ -362,34 +365,14 @@ abstract class KubernetesTrainingService {
         if (this.azureStorageClient === undefined) {
             throw new Error('azureStorageClient is not initialized');
         }
-        let retryCount: number = 1;
-        if (uploadRetryCount) {
-            retryCount = uploadRetryCount;
-        }
-        let uploadSuccess: boolean = false;
-        let folderUriInAzure = '';
         try {
-            do {
-                uploadSuccess = await AzureStorageClientUtility.uploadDirectory(
-                    this.azureStorageClient,
-                    `${destDirectory}`,
-                    this.azureStorageShare,
-                    `${srcDirectory}`);
-                if (!uploadSuccess) {
-                    //wait for 5 seconds to re-upload files
-                    await delay(5000);
-                    this.log.info('Upload failed, Retry: upload files to azure-storage');
-                } else {
-                    folderUriInAzure = `https://${this.azureStorageAccountName}.file.core.windows.net/${this.azureStorageShare}/${destDirectory}`;
-                    break;
-                }
-            } while (retryCount-- >= 0)
-        } catch (error) {
-            this.log.error(error);
-            //return a empty url when got error
-            return Promise.resolve('');
+            if (!await AzureStorageClientUtility.uploadDirectory(this.azureStorageClient, destDirectory,
+                this.azureStorageShare, srcDirectory, uploadRetryCount ?? 2)) { return ''; }
+            return `https://${this.azureStorageAccountName}.file.core.windows.net/${this.azureStorageShare}/${destDirectory}`;
+        } catch {
+            this.log.error('Azure directory upload failed');
+            return '';
         }
-        return Promise.resolve(folderUriInAzure);
     }
 
     public getTrialOutputLocalPath(_trialJobId: string): Promise<string> {

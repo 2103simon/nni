@@ -126,6 +126,8 @@ export class EnvironmentInformation {
 
 export abstract class EnvironmentService {
 
+    public closeTransport(): void { return; }
+
     public async init(): Promise<void> {
         return;
     }

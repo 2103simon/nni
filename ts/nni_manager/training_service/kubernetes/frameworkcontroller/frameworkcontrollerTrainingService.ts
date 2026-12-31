@@ -5,6 +5,7 @@ import assert from 'assert';
 import { execCommand } from 'common/exec_command';
 import fs from 'fs';
 import path from 'path';
+import type { KubernetesReusableBinding } from 'common/httpKubernetesReusableBindingCandidate';
 import {getExperimentId} from 'common/experimentStartupInfo';
 import {
     NNIManagerIpConfig, TrialJobApplicationForm, TrialJobDetail, TrialJobStatus
@@ -40,10 +41,9 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
     private readonly fcContainerPortMap: Map<string, number> = new Map<string, number>(); // store frameworkcontroller container port
     private fcClusterConfig?: FrameworkControllerClusterConfig;
 
-    constructor() {
-        super();
+    constructor(deployment: KubernetesReusableBinding) {
+        super(deployment);
         this.fcJobInfoCollector = new FrameworkControllerJobInfoCollector(this.trialJobsMap);
-        this.experimentId = getExperimentId();
     }
 
     public async run(): Promise<void> {
@@ -115,7 +115,7 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
         } else {
             configTaskRoles = this.parseCustomTaskRoles(this.fcTemplate.spec.taskRoles)
         }
-        const namespace = this.fcClusterConfig.namespace ?? "default";
+        const namespace = this.fcClusterConfig.namespace ?? this.deployment.namespace;
         this.genericK8sClient.setNamespace = namespace;
 
         if (this.kubernetesRestServerPort === undefined) {
@@ -167,9 +167,6 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
             trialJobOutputUrl
         );
 
-        // Set trial job detail until create frameworkcontroller job successfully
-        this.trialJobsMap.set(trialJobId, trialJobDetail);
-
         if (this.fcTemplate !== undefined) {
             frameworkcontrollerJobConfig = {
                 ...frameworkcontrollerJobConfig,
@@ -200,7 +197,7 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
                 let namespace: string | undefined;
                 this.fcClusterConfig = FrameworkControllerClusterConfigFactory
                     .generateFrameworkControllerClusterConfig(frameworkcontrollerClusterJsonObject);
-                this.genericK8sClient.setNamespace = this.fcClusterConfig.namespace ?? "default";
+                this.genericK8sClient.setNamespace = this.fcClusterConfig.namespace ?? this.deployment.namespace;
                 if (this.fcClusterConfig.storageType === 'azureStorage') {
                     const azureFrameworkControllerClusterConfig: FrameworkControllerClusterConfigAzure =
                         <FrameworkControllerClusterConfigAzure>this.fcClusterConfig;
@@ -236,8 +233,8 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
                     );
                     namespace = nfsFrameworkControllerClusterConfig.namespace
                 }
-                namespace = namespace ? namespace : "default";
-                this.kubernetesCRDClient = FrameworkControllerClientFactory.createClient(namespace);
+                namespace = namespace ?? this.deployment.namespace;
+                this.kubernetesCRDClient = FrameworkControllerClientFactory.createClient(namespace, this.deployment.binding);
 
                 break;
             }
@@ -436,7 +433,7 @@ class FrameworkControllerTrainingService extends KubernetesTrainingService imple
             kind: 'Framework',
             metadata: {
                 name: frameworkcontrollerJobName,
-                namespace: this.fcClusterConfig.namespace ?? "default",
+                namespace: this.fcClusterConfig.namespace ?? this.deployment.namespace,
                 labels: {
                     app: this.NNI_KUBERNETES_TRIAL_LABEL,
                     expId: getExperimentId(),

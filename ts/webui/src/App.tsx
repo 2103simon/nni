@@ -72,10 +72,10 @@ interface AppState {
     timerIdList: number[];
 }
 
-class App extends React.Component<{}, AppState> {
+class App extends React.Component<React.PropsWithChildren<{}>, AppState> {
     private timerId = 0;
 
-    constructor(props: {}) {
+    constructor(props: React.PropsWithChildren<{}>) {
         super(props);
         this.state = {
             interval: 10, // sendons
