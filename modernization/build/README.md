@@ -2,9 +2,9 @@
 
 [Roadmap](../../ROADMAP.md) · [Agent instructions](../../AGENTS.md) · [WP01](../WP01-packaging.md) · [WP04](../WP04-manager-webui.md) · [WP05](../WP05-ci-maintenance.md)
 
-**Status:** IN PROGRESS (B09 final core candidate) | **Initialized:** 2026-12-02
+**Status:** VERIFIED — approved core build scope; release gates separate | **Initialized:** 2026-12-02
 
-Maintainer agreed to split build work into manageable sub-packages after merging PR #5. Existing 47-case suite passed on CPython 3.11 and 3.14 as reported. No manager, UI or wheel build has yet run. Stable B IDs refine, not replace, WP01/WP04/WP05/WP02 tasks. Each B package can require multiple narrow PRs; numbering is not a PR-number promise. Do not mark parent tasks done from partial evidence.
+Historical baseline (PR #5): 47-case suite passed on CPython 3.11 and 3.14 before manager, UI and wheel work. The core build matrix has since been accepted in PR #30. Stable B IDs refine, not replace, WP01/WP04/WP05/WP02 tasks. Each B package can require multiple narrow PRs; numbering is not a PR-number promise. Do not mark parent tasks done from partial evidence.
 
 ## Strategy
 
@@ -21,9 +21,9 @@ Retain Setuptools, Poetry environment harness, bundled Node architecture, origin
 | B04 | [WebUI build](B04.md) | VERIFIED in accepted Linux/Windows-host browser scope | B02; B03 optional for standalone build, required for integrated UI |
 | B05 | [Python build backend](B05.md) | VERIFIED in tested PEP 517 scope | B00; B01 recommended regression gate |
 | B06 | [Deterministic asset staging](B06.md) | VERIFIED in locked Linux scope | B03, B04, B05 |
-| B07 | [Wheel build and isolated installation](B07.md) | VERIFIED in tested Linux 3.11/3.14 wheel scope | B06 |
+| B07 | [Wheel build and isolated installation](B07.md) | VERIFIED in tested Linux CPython 3.11–3.15 wheel scope | B06 |
 | B08 | [End-to-end local HPO and dashboard](B08.md) | VERIFIED in tested installed local lifecycle scope; broader UI interactions remain open | B07 |
-| B09 | [Build CI and verified compatibility matrix](B09.md) | IN PROGRESS — all five target versions, artifact retention and support policy pending CI | B01, B07, B08 |
+| B09 | [Build CI and verified compatibility matrix](B09.md) | VERIFIED — five interpreters, artifact retention and approved support policy | B01, B07, B08 |
 
 ## Common acceptance rules
 
@@ -37,6 +37,9 @@ One focused change and reviewable diff; source regression suite remains green; d
 - [npm ci](https://docs.npmjs.com/cli/commands/npm-ci/)
 - [Original static audit](../audit/2026-12-02-static-review.md)
 
-Next: B00–B02 verified. B03.1 locked manager install diagnostic; then B03.2–B03.5, B04 and independent B05 backend work.
+Next: [release readiness](../RELEASE-READINESS.md); no expansion of accepted core build scope.
 
 2026-12-31: PR #26 merged at ccb51d138c699171a7887c64bd2c340109b9b166. See its closeout and residual live-service [follow-up](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641). Do not rerun accepted controls without changed inputs or demonstrated defects. B05 is next, then WP02/WP03 core HPO and B09 matrix.
+
+
+PRs #26–#30 merged into modernization/python-compatibility; core closeout commit `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. [PR #30](https://github.com/2103simon/nni/pull/30) records explicit support-policy approval and matching 22 changed-file blob identities. [Core CI](https://github.com/2103simon/nni/actions/runs/52968173786), [manager and wheel CI](https://github.com/2103simon/nni/actions/runs/52968173771), and [real API CI](https://github.com/2103simon/nni/actions/runs/52968173809): 11/11 jobs, 1,605 core test executions, 245 manager suite executions, 36 zero-finding JS audit scopes, five installed-wheel lifecycle results and 38 real Kubernetes API checks. These are historical receipts, not an unrestricted release or supply-chain clearance.
