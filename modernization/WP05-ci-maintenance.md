@@ -2,7 +2,13 @@
 
 [Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
 
-**Status:** IN PROGRESS | **Initialized:** 2026-12-02 | **Dependencies:** Starts alongside WP00; final gate WP01–04
+**Status:** VERIFIED — defined core scope; remaining obligations separately tracked | **Initialized:** 2026-12-02 | **Dependencies:** Starts alongside WP00; final gate WP01–04
+
+## Current scope disposition — 2026-12-31
+
+Core CI, installed wheel matrix, artifact retention and support policy verified. Python advisory review and actual release approval remain open.
+
+PRs #26–#30 merged at core closeout `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. See [approved support](SUPPORT.md), [PR #30 acceptance](https://github.com/2103simon/nni/pull/30) and [release readiness](RELEASE-READINESS.md). Historical task checklists remain evidence; unchecked broader items are not claimed complete.
 
 ## Objective and scope
 
