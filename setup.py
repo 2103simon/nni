@@ -38,20 +38,16 @@ Compile TypeScript modules without re-install:
 
 ## Release ##
 
-Build wheel package:
+For the supported Linux x86_64 locked release workflow, use a clean
+disposable Git checkout, a prepared Python packaging environment, and:
 
-  $ NNI_RELEASE=2.0 python setup.py build_ts
-  $ NNI_RELEASE=2.0 python setup.py bdist_wheel -p manylinux1_x86_64
+  $ NNI_RELEASE=999.0.1 NNI_LOCKED_OUTPUT=/absolute/fresh/output python setup.py build_ts
+  $ NNI_RELEASE=999.0.1 python setup.py bdist_wheel
 
-for jupyterlab 2.x package:
-  $ JUPYTER_LAB_VERSION=2.3.1 NNI_RELEASE=2.0 python setup.py build_ts
-  $ JUPYTER_LAB_VERSION=2.3.1 NNI_RELEASE=2.0 python setup.py bdist_wheel -p manylinux1_x86_64
+999.0.1 is a test version, not release authorization. No manylinux or
+unsupported-platform compatibility is claimed. See
+modernization/environment/LOCKED-TOOLCHAIN.md for prerequisites and policy.
 
-Where "2.0" is version string and "manylinux1_x86_64" is platform.
-The platform may also be "macosx_10_9_x86_64" or "win_amd64".
-
-`build_ts` must be manually invoked before `bdist_wheel`,
-or setuptools cannot locate JS files which should be packed into wheel.
 """
 
 from distutils.cmd import Command
@@ -90,6 +86,30 @@ release = os.environ.get('NNI_RELEASE')
 #        sys.exit(f'ERROR: To build a jupyter lab extension, run "JUPYTER_LAB_VERSION={jupyter_lab_version}" first for nondefault version(3.x)')
 
 def _setup():
+    wheel_commands = {}
+    if 'bdist_wheel' in sys.argv:
+        try:
+            from setuptools.command.bdist_wheel import bdist_wheel
+        except ImportError:
+            from wheel.bdist_wheel import bdist_wheel
+        from modernization.environment.locked_packaging import require_stage
+
+        class LockedWheel(bdist_wheel):
+            def finalize_options(self):
+                if self.plat_name not in (None, 'linux_x86_64'):
+                    raise RuntimeError('locked wheel requires linux_x86_64; no manylinux or other platform claim')
+                self.plat_name = 'linux_x86_64'
+                super().finalize_options()
+
+            def run(self):
+                if self.skip_build:
+                    raise RuntimeError('locked wheel does not support skip-build')
+                require_stage(release)
+                if self.get_tag() != ('py3', 'none', 'linux_x86_64'):
+                    raise RuntimeError('unexpected locked wheel tag')
+                super().run()
+
+        wheel_commands['bdist_wheel'] = LockedWheel
     setuptools.setup(
         name = 'nni',
         version = release or '999.dev0',
@@ -141,6 +161,7 @@ def _setup():
             'build_ts': BuildTs,
             'clean': Clean,
             'develop': Develop,
+            **wheel_commands,
         }
     )
 
@@ -233,6 +254,8 @@ class Build(build):
 
         if os.path.islink('nni_node/main.js'):
             sys.exit('A development build already exists. Please uninstall NNI and run "python3 setup.py clean".')
+        from modernization.environment.locked_packaging import require_stage
+        require_stage(release)
         open('nni/version.py', 'w').write(f"__version__ = '{release}'")
         super().run()
 

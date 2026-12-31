@@ -8,6 +8,11 @@ binary qualified against signed release bytes; not production release authorizat
 import argparse
 import base64
 import concurrent.futures
+import errno
+import http.client
+import socket
+import threading
+import urllib.error
 import hashlib
 import json
 import os
@@ -26,7 +31,9 @@ os.umask(0o077)
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--repo",required=True,type=Path)
 parser.add_argument("--output",required=True,type=Path)
-parser.add_argument("--qualification",action="store_true",required=True)
+mode=parser.add_mutually_exclusive_group(required=True)
+mode.add_argument("--qualification",action="store_true")
+mode.add_argument("--release")
 parser.add_argument("--prepare-only",action="store_true")
 args=parser.parse_args()
 REPO=args.repo.resolve(strict=True)
@@ -94,9 +101,18 @@ def attempt(label, body):
 
 
 
+acquisition_events=[]
+acquisition_lock=threading.Lock()
+
 try:
+    import runpy
+    packaging=runpy.run_path(str(REPO/"modernization/environment/locked_packaging.py"))
+    release="999.0.0" if args.qualification else args.release
+    packaging["release_version"](release)
+    packaging["supported_host"]()
+    need(args.qualification or not args.prepare_only,"release mode cannot skip build")
     policy=load(INPUTS/"policy.json")
-    need(policy["scope"]=="qualification-only-linux-x86_64","invalid policy")
+    need(policy["scope"]=="locked-linux-x86_64-packaging","invalid policy")
     need(set(policy["input_sha256"])=={"package.json","package-lock.json","pacote-fetcher.js","install.cjs","audit-projections.json"},"input scope differs")
     for n,h in policy["input_sha256"].items():
         f=INPUTS/n
@@ -128,19 +144,38 @@ try:
             data=response.read(limit+1)
         need(len(data)<=limit,"response exceeds limit")
         return data
+    def is_transient(exc):
+        if isinstance(exc,urllib.error.HTTPError):
+            return exc.code in (408,429,500,502,503,504)
+        reason=exc.reason if isinstance(exc,urllib.error.URLError) else exc
+        if isinstance(reason,socket.gaierror):
+            return reason.errno==socket.EAI_AGAIN
+        if isinstance(reason,(TimeoutError,ConnectionError,http.client.IncompleteRead)):
+            return True
+        return isinstance(reason,OSError) and reason.errno in (
+            errno.ETIMEDOUT,errno.ECONNRESET,errno.ECONNABORTED,errno.EPIPE,
+            errno.ECONNREFUSED,errno.EHOSTUNREACH,errno.ENETUNREACH)
     def acquire(url,expected,algorithm,dst,limit):
         dst.parent.mkdir(parents=True,exist_ok=True)
-        for i in range(3):
+        for i in range(6):
             try:
                 raw=fetch(url,limit)
-                need(hashlib.new(algorithm,raw).hexdigest()==expected,"download digest differs: "+url)
-                with dst.open("xb") as f:
-                    f.write(raw)
-                return dst
-            except Exception:
-                if i==2:
-                    raise
-                time.sleep(i+1)
+            except Exception as exc:
+                retry=is_transient(exc) and i<5
+                delay=min(2**(i+1),32)+int(expected[:2],16)/255 if retry else 0
+                event={"url":url,"attempt":i+1,"error_type":type(exc).__name__,
+                       "error":str(exc),"retry":retry,"delay_seconds":delay}
+                with acquisition_lock:
+                    acquisition_events.append(event)
+                if not retry:
+                    raise RuntimeError("acquisition failed: "+url+" (attempt "+str(i+1)+"): "+str(exc)) from exc
+                time.sleep(delay)
+                continue
+            # Integrity and local write failures are terminal, not network retries.
+            need(hashlib.new(algorithm,raw).hexdigest()==expected,"download digest differs: "+url)
+            with dst.open("xb") as f:
+                f.write(raw)
+            return dst
     node_version="v24.24.0"
     node_archive=SCRATCH/"node-v24.24.0-linux-x64.tar.xz"
     need(policy["node_archive_sha256"]=="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17","qualification Node policy differs")
@@ -238,10 +273,15 @@ try:
             requests.setdefault(h,v["resolved"])
         need(len(requests)==112,"installer acquisition membership differs")
         archives={}
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             jobs={pool.submit(acquire,url,h,"sha512",SCRATCH/"installer-tarballs"/h,64*1024*1024):h for h,url in requests.items()}
-            for future in concurrent.futures.as_completed(jobs):
-                archives[jobs[future]]=future.result()
+            try:
+                for future in concurrent.futures.as_completed(jobs):
+                    archives[jobs[future]]=future.result()
+            except BaseException:
+                for future in jobs:
+                    future.cancel()
+                raise
         proposed=SCRATCH/"direct-bootstrap"
         proposed.mkdir()
         for n in PINS:
@@ -610,12 +650,17 @@ const fs=require('node:fs');
             requests.setdefault(rel,(h,v["resolved"]))
     need(set(requests)==set(policy["application_cache"]) and len(requests)==1503,"application cache membership differs")
     verified={}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         jobs={pool.submit(acquire,url,h,"sha512",content/rel,64*1024*1024):rel for rel,(h,url) in requests.items()}
-        for future in concurrent.futures.as_completed(jobs):
-            rel=jobs[future]
-            q=future.result()
-            verified[rel]={"algorithm":"sha512","digest":requests[rel][0],"bytes":q.stat().st_size}
+        try:
+            for future in concurrent.futures.as_completed(jobs):
+                rel=jobs[future]
+                q=future.result()
+                verified[rel]={"algorithm":"sha512","digest":requests[rel][0],"bytes":q.stat().st_size}
+        except BaseException:
+            for future in jobs:
+                future.cancel()
+            raise
     need(verified==policy["application_cache"],"application cache identity differs")
     write("application-cache-integrity.json",verified)
     RESULT["stages"]["cold-cache"]={"status":"PASS","application_tarballs":len(verified),"installer_tarballs":112}
@@ -650,7 +695,7 @@ const fs=require('node:fs');
             "--bind",str(cache),"/cache","--ro-bind",str(content),"/cache/_cacache/content-v2",
             "--ro-bind",str(buildvenv),"/venv","--chdir","/source","--setenv","HOME","/home/runner",
             "--setenv","TMPDIR","/tmp","--setenv","PATH","/out/bin:/usr/bin:/bin","--setenv","LANG","C.UTF-8",
-            "--setenv","NNI_RELEASE","999.0.0","--setenv","NNI_LOCKED_RELEASE","1",
+            "--setenv","NNI_RELEASE",release,"--setenv","NNI_LOCKED_RELEASE","1",
             "--setenv","CI","true","--setenv","BROWSERSLIST_IGNORE_OLD_DATA","1","--setenv","PYTHONDONTWRITEBYTECODE","1"]
         compilers={}
         for name,var in (("gcc","CC"),("g++","CXX")):
@@ -666,7 +711,7 @@ const fs=require('node:fs');
         release_trees=dict(accepted_trees)
         write("release-tree-pins.json",release_trees)
         (out/"release-inputs.json").write_text(json.dumps({"trees":release_trees,"manager":{n:sha(v) for n,v in mgr.items()},
-             "webui":{n:sha(v) for n,v in web.items()},"node_sha256":digest(node)}))
+             "webui":{n:sha(v) for n,v in web.items()},"node_sha256":digest(node),"release":release}))
         # The prototype creates failing npm/npx PATH shims; these guard
         # accidental use, not malicious code with an absolute CLI path.
         command("release-build-ts",base+["/venv/bin/python","setup.py","build_ts"],checkout,env,seconds=4800)
@@ -712,10 +757,15 @@ const fs=require('node:fs');
 
     if not args.prepare_only:
         RESULT["stages"]["locked-release"]=release_packaging()
+        if not args.qualification:
+            identity=packaging["seal_stage"](REPO,release)
+            write("locked-stage-receipt.json",identity)
+            RESULT["stages"]["locked-stage-sealed"]={"status":"PASS",**identity}
     RESULT["status"]="PASS"
 except Exception as exc:
     RESULT["errors"].append(str(exc))
     print("INCOMPLETE:",str(exc),flush=True)
 finally:
+    write("acquisition-recovery.json",{"max_attempts":6,"workers":6,"events":acquisition_events})
     write("summary.json",RESULT)
 raise SystemExit(0 if RESULT["status"]=="PASS" else 1)

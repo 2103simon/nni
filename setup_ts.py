@@ -8,7 +8,7 @@ This script is called by `setup.py` and common users should avoid using this dir
 It compiles TypeScript source files in `ts` directory,
 and copies (or links) JavaScript output as well as dependencies to `nni_node`.
 
-You can set environment `GLOBAL_TOOLCHAIN=1` to use global node and npm, if you know what you are doing.
+Automatic legacy Node/npm fallback is disabled; see modernization/environment/LOCKED-TOOLCHAIN.md.
 """
 
 from io import BytesIO
@@ -100,16 +100,11 @@ def build(release):
     if os.environ.get('NNI_LOCKED_RELEASE') == '1':
         from modernization.environment.locked_release import build as locked_build
         return locked_build(release)
-    if release or not os.environ.get('GLOBAL_TOOLCHAIN'):
-        download_toolchain()
-    prepare_nni_node()
-    #update_package()
-    compile_ts(release)
-    if release or sys.platform == 'win32':
-        copy_nni_node(release)
-    else:
-        symlink_nni_node()
-    #restore_package()
+    from modernization.environment.locked_packaging import launch
+    if not release:
+        raise RuntimeError("automatic TypeScript development build is not qualified; no legacy npm fallback")
+    return launch(release)
+
 
 def clean():
     """
@@ -118,6 +113,8 @@ def clean():
     """
     shutil.rmtree('nni_node', ignore_errors=True)
     shutil.rmtree('toolchain', ignore_errors=True)
+    shutil.rmtree('.locked-production', ignore_errors=True)
+    Path('.nni-locked-release-stage.json').unlink(missing_ok=True)
 
     for file_or_dir in generated_files:
         path = Path(file_or_dir)

@@ -7547,11 +7547,13 @@
     "trust": "explicit maintainer-provided release keyring",
     "version": "v24.24.0"
   },
-  "scope": "qualification-only-linux-x86_64",
+  "scope": "locked-linux-x86_64-packaging",
   "source_sha256": {
-    "modernization/environment/locked_release.py": "1332c19fc2e9803bf2945b8aa4498f99a12b6631d47ba609fbc43110d73fd8e8",
-    "setup.py": "b6d9b61d3a28b361bcfe44bf7c0ca4a4d543fa4fecb430a44f2245243bb83dbb",
-    "setup_ts.py": "b810e71c64e3507e3488506992429dda3775813d3e5a946280de9e64e51529b6",
+    "modernization/environment/locked_packaging.py": "5d4bf154e4ddc22b8d108e82d5d6817e880dccad05703603165901506c9c8e34",
+    "modernization/environment/locked_pipeline.py": "1cf162d72b6f1b54b0e54452b194f4b03ac4871cc4cbf2efed10f67387ea56cd",
+    "modernization/environment/locked_release.py": "d99c40cfe20dd8e0d84ff59430adbacaefa420755e0c65e3701d4539f3bfaa63",
+    "setup.py": "d873c8b72c83a7d074f302ea9e827ca96a79bd05475800bba970e462caec5b13",
+    "setup_ts.py": "115533aee78c414f1261924c5e9682bab7c77cf92a0b958c389182005458f90a",
     "ts/nni_manager/package-lock.json": "b0a79f91bce4be5525c2557d92b39588d9372341e35f94b636f756a609951cc6",
     "ts/nni_manager/package.json": "80d7a997587ad2442259319f66fa1e6039e2a9f3c984898a7c7290478a428f0c",
     "ts/webui/package-lock.json": "7fef0af70a85725a3e00c8746cfe8b42a108cfc9c3a8efba57e37b3aa81edd7c",

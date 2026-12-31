@@ -1,30 +1,42 @@
-# Locked Linux qualification toolchain
+# Locked Linux release packaging — qualification candidate
 
-This candidate replaces npm CLI use in the modernization manager CI workflow only.
-It uses exact source-controlled locks and adapter, cold SHA-verified public registry
-acquisition, a minimal pinned Node binary/headers, isolated direct Arborist audits
-and installations, the previously qualified locked build_ts helper and the existing
-manager test matrix. The historical vulnerable baseline is a positive control.
-The application graph and installed tree fingerprints are deliberately pinned;
-dependency updates require review and regeneration of the policy.
+The previously validated independent installer, direct Arborist audit backend and
+signature-qualified Node 24.24.0 are used for the default Linux x86_64 release
+build. This proposal does not authorize distribution of wheels. Until reviewed
+and accepted, execute it only in disposable qualification checkouts.
 
-Run only in a clean disposable Linux x86_64 checkout:
+Requirements: rootless Linux x86_64 with glibc >= 2.28, kernel >= 4.18, Python
+3.11+, bubblewrap, GCC/G++, Python venv and access to the public npm registry,
+nodejs.org and Python package index. The pinned Node archive is reacquired by
+SHA-256 after prior signature qualification. Build Python dependencies are
+version-pinned by the pipeline, not a fully hash-locked Python supply chain.
 
-    /usr/bin/python3 -I -B modernization/environment/locked_pipeline.py --qualification --repo "$PWD" --output /absolute/fresh/output
+For a clean disposable Git checkout and a suitably prepared Python packaging
+environment (setuptools/wheel/requests), the default release command is:
 
-The output path must be outside the checkout. Use --prepare-only to test acquisition
-and audits without compiling. Requires Python 3.11+, bubblewrap, GCC/G++, local
-Node headers (acquired by the runner), Python venv, and network access to the
-public npm registry and nodejs.org. Build Python dependencies are separately
-version-pinned, not a fully hash-locked Python supply chain.
+    NNI_RELEASE=999.0.1 NNI_LOCKED_OUTPUT=/absolute/fresh/output python setup.py build_ts
+    NNI_RELEASE=999.0.1 python setup.py bdist_wheel
 
-This is NOT production release authorization. The current qualification binary is
-Node 24.24.0, qualified against a signed release checksum using an explicitly trusted maintainer keyring. CI reacquires the exact archive SHA-256. The opt-in
-build_ts helper accepts only the test release version 999.0.0. Legacy development
-and other platform paths remain unchanged and are not security-cleared. Do not
-publish wheels or enable the default production packaging path until the signed
-Node upgrade, packaging/platform policy and all required validation gates pass.
-The isolated registry relay is restricted to public advisory and metadata requests.
-No full npm CLI is invoked by this candidate; PATH guards prevent accidental
-fallback, not arbitrary absolute host executable access. Live provider and cluster
-applicability remains open.
+The first command launches the source-controlled pipeline and verifies the exact
+audited application trees and native/WebUI build in a rootless network-isolated
+sandbox. NNI_LOCKED_OUTPUT must be fresh and outside the checkout; keep its
+evidence. The second requires a matching local staged-tree integrity receipt,
+rejects skip-build and non-linux_x86_64 tags, and defaults to linux_x86_64
+(not a manylinux compatibility claim). Stable numeric two-/three-component
+release versions only; two-component versions are normalized for Node metadata.
+This receipt detects accidental stale or altered staging, not malicious forgery
+or a complete signed source/build attestation.
+
+Automatic TypeScript development builds and unsupported-platform release builds
+are intentionally rejected by this candidate, including GLOBAL_TOOLCHAIN legacy
+fallback. Python-only develop --skip-ts remains available; it is not a validated
+TypeScript development workflow. Existing low-level legacy helpers remain in
+source but are not reached by the supported build dispatch. Re-enable any
+unsupported build route only after separate compatibility and security review.
+Do not infer Windows/macOS/Linux arm64 or old glibc compatibility from this test.
+
+Existing manager CI still uses --qualification and the test version 999.0.0.
+The pipeline's application/cache/source pins remain exact. Use setup.py clean
+to remove generated staging and the local receipt; the external evidence/output
+directory is deliberately not deleted. No live Kubernetes/provider coverage,
+release publication or security waiver is implied.

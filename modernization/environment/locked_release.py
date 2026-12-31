@@ -86,11 +86,15 @@ def native(target):
     run([NODE,"-e","const a=require('node:assert/strict');a.ok(require('cpu-features')());require('ssh2');for(const p of ['./node_modules/cpu-features/build/Release/cpufeatures.node','./node_modules/ssh2/lib/protocol/crypto/build/Release/sshcrypto.node']){const f=require.resolve(p);require(f);a.ok(require.cache[f]);}console.log('LOCKED_RELEASE_NATIVE_LOAD PASS')"],target,60,env)
 
 def build(release):
-    need(release=="999.0.0" and sys.platform=="linux" and platform.machine()=="x86_64" and Path.cwd()==ROOT,"prototype only supports confined Linux x86_64 test release")
+    from modernization.environment.locked_packaging import release_version, supported_host
+    supported_host()
+    semver=release_version(release)
+    need(Path.cwd()==ROOT,"locked release requires confined source root")
     need(os.environ.get("NNI_LOCKED_RELEASE")=="1" and not (ROOT/"nni_node").exists() and not PROD.exists(),"invalid release state")
     import socket
     need({name for _,name in socket.if_nameindex()}=={"lo"},"network isolation differs")
     policy=json.loads((OUT/"release-inputs.json").read_text())
+    need(policy["release"]==release,"confined release version differs")
     need(digest(NODE)==policy["node_sha256"],"Node identity differs")
     # Disallow accidental npm/npx use even if the host has global versions.
     # Node itself and project node-gyp are invoked by exact paths.
@@ -130,9 +134,9 @@ def build(release):
     # the source lock byte-identical. Update only the staged root version.
     manifest=json.loads((PROD/"package.json").read_text())
     lock=json.loads((PROD/"package-lock.json").read_text())
-    manifest["version"]=release
-    lock["version"]=release
-    lock["packages"][""]["version"]=release
+    manifest["version"]=semver
+    lock["version"]=semver
+    lock["packages"][""]["version"]=semver
     (PROD/"package.json").write_text(json.dumps(manifest,indent=2)+"\n")
     (PROD/"package-lock.json").write_text(json.dumps(lock,indent=2)+"\n")
     for n in ("nni_manager.tsbuildinfo","node_modules/.package-lock.json"):
