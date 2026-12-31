@@ -18,7 +18,7 @@
 
 NNI automates feature engineering, neural architecture search, hyperparameter tuning, and model compression for deep learning. Find the latest features, API, examples and tutorials in our **[official documentation](https://nni.readthedocs.io/) ([简体中文版点这里](https://nni.readthedocs.io/zh/stable))**.
 
-## What's NEW! &nbsp;<a href="#nni-released-reminder"><img width="48" src="docs/img/release_icon.png"></a>
+## Historical upstream news &nbsp;<a href="#nni-released-reminder"><img width="48" src="docs/img/release_icon.png"></a>
 
 * **New release**: [v3.0 preview is available](https://github.com/microsoft/nni/releases/tag/v3.0rc1) - _released on May-5-2022_
 * **New demo available**: [Youtube entry](https://www.youtube.com/channel/UCKcafm6861B2mnYhPbZHavw) | [Bilibili 入口](https://space.bilibili.com/1649051673) - _last updated on June-22-2022_
@@ -27,26 +27,28 @@ NNI automates feature engineering, neural architecture search, hyperparameter tu
 * **Newly upgraded documentation**: [Doc upgraded](https://nni.readthedocs.io/en/stable)
 
 
-## Modernization branch — installation and compatibility
+## Modernization branch — verified core NNI
 
-This fork's modernization branch qualifies local CPU HPO on Linux x86_64.
-See the [current support matrix and build/release policy](modernization/SUPPORT.md)
-for the tested versions, candidate compatibility restrictions and outstanding
-optional/live-service obligations. The historical upstream installation and
-feature information below is retained for reference; it does not certify
-this fork or authorize distribution of its test wheels.
+Core modernization is merged. The approved initial support scope is ordinary
+CPython **3.11–3.15**, Linux x86_64 and local CPU hyperparameter optimization.
+GridSearch, Random and TPE have passed installed-wheel lifecycle tests on all
+five Python versions. The manager/WebUI, CLI and experiment API remain intact.
 
-## Installation
+- [Build and run the modernized fork](modernization/QUICKSTART.md)
+- [Verified support matrix and limitations](modernization/SUPPORT.md)
+- [Modernization roadmap](ROADMAP.md)
+- [Release-readiness checklist](modernization/RELEASE-READINESS.md)
 
-See the [NNI installation guide](https://nni.readthedocs.io/en/stable/installation.html) to install from pip, or build from source.
+No modernized public release has been authorized. Qualification version
+`999.0.0` is a test build, not a release. Installing `nni` from PyPI installs
+the published upstream distribution, not this integration branch.
 
-To install the current release:
+## Installation — historical upstream release
 
-```
-$ pip install nni
-```
-
-To update NNI to the latest version, add `--upgrade` flag to the above commands.
+For historical upstream installation and examples, consult the
+[upstream NNI documentation](https://nni.readthedocs.io/en/stable/installation.html).
+The upstream feature table, news, links and test badges below are retained for
+historical reference; they do not establish modernized-fork support.
 
 ## NNI capabilities in a glance
 
@@ -248,7 +250,7 @@ We appreciate all contributions from community to make NNI thrive.
 
 <a href="https://github.com/microsoft/nni/graphs/contributors"><img src="https://contrib.rocks/image?repo=microsoft/nni&max=240&columns=18" /></a>
 
-## Test status
+## Historical upstream test status
 
 ### Essentials
 

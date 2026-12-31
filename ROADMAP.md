@@ -6,15 +6,22 @@ Read [AGENTS.md](AGENTS.md) before contributing. Detailed findings and task evid
 
 ## Current delivery checkpoint — 2026-12-31
 
-PRs [#26](https://github.com/2103simon/nni/pull/26), [#27](https://github.com/2103simon/nni/pull/27) and [#28](https://github.com/2103simon/nni/pull/28) merged. Critical HTTP remediation, locked Linux manager/WebUI/Node toolchain, PEP 517 packaging and installed local CPU experiment lifecycle accepted. [PR #29](https://github.com/2103simon/nni/pull/29) all five jobs passed, 642 core tests and 40 new numerical algorithm cases, ready for maintainer merge.
+**Core modernization complete and merged.** PRs #26–#30 merged into modernization/python-compatibility; core closeout commit `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. [PR #30](https://github.com/2103simon/nni/pull/30) records explicit support-policy approval and matching 22 changed-file blob identities. [Core CI](https://github.com/2103simon/nni/actions/runs/52968173786), [manager and wheel CI](https://github.com/2103simon/nni/actions/runs/52968173771), and [real API CI](https://github.com/2103simon/nni/actions/runs/52968173809): 11/11 jobs, 1,605 core test executions, 245 manager suite executions, 36 zero-finding JS audit scopes, five installed-wheel lifecycle results and 38 real Kubernetes API checks. These are historical receipts, not an unrestricted release or supply-chain clearance.
 
-**Final core candidate:** B09/WP05 expands the full CI matrix across CPython 3.11–3.15 in parallel, retains test wheels and qualification receipts, and proposes accurate package metadata and [support/release policy](modernization/SUPPORT.md). Requires all matrix results and explicit support-policy approval. No new optional infrastructure lanes. [Residual live-service qualification](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641) remains open, not waived. No master merge or release authorization. Historical entries below are dated evidence.
+The [approved support policy](modernization/SUPPORT.md) is ordinary CPython
+3.11–3.15 on Linux x86_64, initially local CPU HPO. [Quickstart](modernization/QUICKSTART.md).
+Next: [release readiness](modernization/RELEASE-READINESS.md), Python dependency
+advisory review, actual release artifact/provenance checks and separate release
+decisions. [Residual live-service qualification](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641)
+remains open for applicable deployments; optional WP06 remains deferred.
+No master merge, publication or security waiver. Historical evidence below
+is retained, and partial task checkboxes are not silently closed.
 
 ## Mission and initial scope
 
 Restore modern Python support for NNI HPO while preserving its experiment API, existing dashboard, search-space behavior and useful built-in tuners. Start with local CPU experiments and a framework-independent objective. Existing NAS, compression, distributed services and legacy tuners remain in the codebase; their modernization is deferred, not silently removed.
 
-Provisional compatibility matrix: ordinary CPython 3.11 (reference), 3.12–3.15 (targets), Linux first; Windows and macOS next. Verify current release status and dependency availability during WP00; development versions/free-threaded CPython are exploratory. No target is certified yet.
+Approved core matrix: ordinary CPython 3.11–3.15, Ubuntu 24.04 x86_64. Other platforms, free-threaded and alternative interpreters are not qualified; no automatic expansion.
 
 ## Status conventions
 
@@ -27,11 +34,11 @@ Provisional compatibility matrix: ordinary CPython 3.11 (reference), 3.12–3.15
 | ID | Work package | State | Depends on | Exit gate |
 | --- | --- | --- | --- | --- |
 | WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | IN PROGRESS | — | Reproducible baseline and prioritized file-level findings |
-| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | IN PROGRESS | WP00 | Clean wheel/install/import on target environments |
-| WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | OPEN | WP01; manager build from WP04 | Local CPU experiments pass end to end |
-| WP03 | [HPO algorithms](modernization/WP03-hpo.md) | IN PROGRESS | WP02 | Prioritized tuners verified with behavioral tests |
-| WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | IN PROGRESS | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
-| WP05 | [CI, releases and maintenance](modernization/WP05-ci-maintenance.md) | OPEN | starts alongside WP00; release gate depends on WP01–04 | CI matrix and documented support/release process |
+| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | VERIFIED — core packaging; Python advisory review open | WP00 | Clean wheel/install/import on target environments |
+| WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | VERIFIED — installed local CPU scope | WP01; manager build from WP04 | Local CPU experiments pass end to end |
+| WP03 | [HPO algorithms](modernization/WP03-hpo.md) | VERIFIED — prioritized algorithm scope | WP02 | Prioritized tuners verified with behavioral tests |
+| WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | VERIFIED — manager/WebUI and API scope; residual live follow-up | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
+| WP05 | [CI, releases and maintenance](modernization/WP05-ci-maintenance.md) | VERIFIED — core CI/matrix; release readiness open | starts alongside WP00; release gate depends on WP01–04 | CI matrix and documented support/release process |
 | WP06 | [Deferred and optional features](modernization/WP06-optional-features.md) | DEFERRED | Core milestone | Individually approved and tested optional integrations |
 
 WP04's minimal manager build is required before WP02 end-to-end testing; full UI validation follows. WP05 starts early so failures and fixes are reproducible.
@@ -44,10 +51,11 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 
 - [x] M0: Create integration branch and seed agent/roadmap/work-package documents (documentation only).
 - [ ] M1: Establish a reproducible baseline, current interpreter matrix and audit inventory.
-- [ ] M2: Build and install NNI with packaged manager assets; import and CLI smoke tests.
-- [ ] M3: Run Random and TPE local CPU experiments end to end, including metrics, stop and cleanup.
-- [ ] M4: Validate core tuners and manager/WebUI behavior across target platforms/interpreters.
-- [ ] M5: Publish a verified compatibility matrix, release procedure and migration notes; obtain maintainer approval before any release.
+- [x] M2: Build and install NNI with packaged manager assets; import and CLI smoke tests.
+- [x] M3: Run Random and TPE local CPU experiments end to end, including metrics, stop and cleanup.
+- [x] M4: Validate core tuners and manager/WebUI behavior across the approved Linux/interpreter scope (broader UI/platform checks remain deferred).
+- [x] M5a: Approve verified core compatibility matrix and document release procedure (PR #30).
+- [ ] M5b: Complete applicable release gates and obtain separate publication approval; see [release readiness](modernization/RELEASE-READINESS.md).
 
 ## Initial decisions and questions
 
@@ -55,9 +63,9 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 | --- | --- | --- |
 | D001 | Compatibility first; preserve architecture and UI; HPO first | Adopted initial scope |
 | D002 | Separate modernization branch; no master changes without approval | Adopted |
-| D003 | Linux CPU first, provisional Python 3.11–3.15 matrix | Proposed; verify feasibility |
-| D004 | Minimum supported Python after modernization; legacy Python retention | Open; decide after baseline |
-| D005 | Exact packaging backend, Node LTS, dependency bounds | Open; choose using evidence |
+| D003 | Linux CPU first, Python 3.11–3.15 matrix | Approved and qualified in PR #30 |
+| D004 | Minimum supported Python after modernization; legacy Python retention | Approved >=3.11,<3.16; older versions outside policy |
+| D005 | Exact packaging backend, Node LTS, dependency bounds | PEP 517 and signed Node 24.24.0 accepted; Python advisory review remains open |
 | D006 | Optional extras, release naming and distribution strategy | Open; maintainer approval required |
 | D007 | Poetry-managed per-interpreter local environments; keep NNI packaging independent | Adopted for local audit; [environment guide](modernization/environment/README.md) |
 

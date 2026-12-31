@@ -38,6 +38,12 @@ def metadata_expected():
 if mode == "metadata":
     assert not (repo / "nni_node").exists(), "metadata check must precede staging"
     original = metadata_expected()
+    # The historical setup.py reads the current requirements file. Independently
+    # compare that file to the accepted PR30 bytes: only filelock may change.
+    prior = subprocess.check_output(["git", "show", "35ff9f0b2c94458992df1f0979b4faee0c3554d6:dependencies/required.txt"], cwd=repo)
+    assert prior.count(b"filelock < 3.12\n") == 1
+    assert (repo / "dependencies/required.txt").read_bytes() == prior.replace(b"filelock < 3.12\n", b"filelock == 4.3.0\n")
+    assert sum(Requirement(r).name.lower() == "filelock" and str(Requirement(r).specifier) == "==4.3.0" for r in original["install_requires"]) == 1
     for version, filename in (("999.dev0", "dev-metadata.json"), ("999.0.0", "release-metadata.json")):
         report = json.loads((out / filename).read_text())
         assert len(report["install"]) == 1
@@ -55,7 +61,7 @@ if mode == "metadata":
                 expected.append(str(req) + "; " + (f"({marker}) and " if marker else "") +
                                 f'extra == "{extra.lower()}"')
         assert normalized(meta["requires_dist"]) == normalized(expected), "requirements/extras drift"
-    print("PEP517_METADATA PASS both versions, original requirements/extras; proposed Python 3.11-3.15 range")
+    print("PEP517_METADATA PASS both versions, approved requirements/extras (filelock repair only); Python 3.11-3.15 range")
 elif mode == "wheel":
     files = list(out.glob("nni-*.whl"))
     assert len(files) == 1 and files[0].name == "nni-999.0.0-py3-none-linux_x86_64.whl"
@@ -76,6 +82,8 @@ elif mode == "wheel":
                 assert int(size) == len(data)
         meta = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/METADATA"))
         assert meta["Version"] == "999.0.0"
+        lock_req = [Requirement(r) for r in meta.get_all("Requires-Dist", []) if Requirement(r).name.lower() == "filelock"]
+        assert len(lock_req) == 1 and str(lock_req[0].specifier) == "==4.3.0"
         from packaging.specifiers import SpecifierSet
         assert SpecifierSet(meta["Requires-Python"]) == SpecifierSet(">=3.11,<3.16")
         tags = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/WHEEL"))

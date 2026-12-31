@@ -1,0 +1,855 @@
+{
+  "source": "https://github.com/2103simon/nni/actions/runs/52968173771",
+  "scope": "Exact installed-distribution name/version receipts from five PR30 qualification jobs; not artifact bytes or a lockfile",
+  "inventories": [
+    {
+      "job": 163997333975,
+      "python": "3.11.18",
+      "head": "f6674e33a8609cd945c572f2acbfe5e2e853eddc",
+      "tree": "4ff5b92e20ee7bb43f2584a5c9f90a43f1dcf318",
+      "wheel": {
+        "bytes": 77642726,
+        "name": "nni-999.0.0-py3-none-linux_x86_64.whl",
+        "sha256": "3974fa17562a04921ee7630dad9cd2db0f76608672589b926ce110e5f97866d5"
+      },
+      "installed_distributions": [
+        {
+          "name": "astor",
+          "version": "0.8.1"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20"
+        },
+        {
+          "name": "charset-normalizer",
+          "version": "3.5.3"
+        },
+        {
+          "name": "cloudpickle",
+          "version": "3.1.3"
+        },
+        {
+          "name": "colorama",
+          "version": "0.4.6"
+        },
+        {
+          "name": "filelock",
+          "version": "3.11.0"
+        },
+        {
+          "name": "idna",
+          "version": "3.22"
+        },
+        {
+          "name": "iniconfig",
+          "version": "2.3.1"
+        },
+        {
+          "name": "joblib",
+          "version": "1.6.0"
+        },
+        {
+          "name": "json_tricks",
+          "version": "3.34.0"
+        },
+        {
+          "name": "narwhals",
+          "version": "2.31.0"
+        },
+        {
+          "name": "nni",
+          "version": "999.0.0"
+        },
+        {
+          "name": "numpy",
+          "version": "2.4.6"
+        },
+        {
+          "name": "nvidia-ml-py",
+          "version": "13.620.70"
+        },
+        {
+          "name": "packaging",
+          "version": "26.4"
+        },
+        {
+          "name": "pandas",
+          "version": "3.1.2"
+        },
+        {
+          "name": "pip",
+          "version": "24.0"
+        },
+        {
+          "name": "pluggy",
+          "version": "1.7.0"
+        },
+        {
+          "name": "prettytable",
+          "version": "3.19.0"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2"
+        },
+        {
+          "name": "Pygments",
+          "version": "2.21.1"
+        },
+        {
+          "name": "pytest",
+          "version": "9.2.0"
+        },
+        {
+          "name": "python-dateutil",
+          "version": "4.0.0"
+        },
+        {
+          "name": "PythonWebHDFS",
+          "version": "0.2.3"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.5"
+        },
+        {
+          "name": "requests",
+          "version": "2.34.2"
+        },
+        {
+          "name": "responses",
+          "version": "0.26.3"
+        },
+        {
+          "name": "schema",
+          "version": "0.7.8"
+        },
+        {
+          "name": "scikit-learn",
+          "version": "1.9.1"
+        },
+        {
+          "name": "scipy",
+          "version": "1.17.1"
+        },
+        {
+          "name": "setuptools",
+          "version": "79.0.1"
+        },
+        {
+          "name": "simplejson",
+          "version": "4.3.0"
+        },
+        {
+          "name": "threadpoolctl",
+          "version": "3.8.0"
+        },
+        {
+          "name": "tqdm",
+          "version": "4.70.2"
+        },
+        {
+          "name": "typeguard",
+          "version": "4.1.2"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026.6"
+        },
+        {
+          "name": "urllib3",
+          "version": "2.8.1"
+        },
+        {
+          "name": "wcwidth",
+          "version": "0.9.7"
+        },
+        {
+          "name": "websockets",
+          "version": "17.4"
+        }
+      ]
+    },
+    {
+      "job": 163997333878,
+      "python": "3.12.16",
+      "head": "f6674e33a8609cd945c572f2acbfe5e2e853eddc",
+      "tree": "4ff5b92e20ee7bb43f2584a5c9f90a43f1dcf318",
+      "wheel": {
+        "bytes": 77642725,
+        "name": "nni-999.0.0-py3-none-linux_x86_64.whl",
+        "sha256": "2bb218d4b2e854377e1649df31904ab72cc6d66e1a6816eb06f591939c2ed004"
+      },
+      "installed_distributions": [
+        {
+          "name": "astor",
+          "version": "0.8.1"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20"
+        },
+        {
+          "name": "charset-normalizer",
+          "version": "3.5.3"
+        },
+        {
+          "name": "cloudpickle",
+          "version": "3.1.3"
+        },
+        {
+          "name": "colorama",
+          "version": "0.4.6"
+        },
+        {
+          "name": "filelock",
+          "version": "3.11.0"
+        },
+        {
+          "name": "idna",
+          "version": "3.22"
+        },
+        {
+          "name": "iniconfig",
+          "version": "2.3.1"
+        },
+        {
+          "name": "joblib",
+          "version": "1.6.0"
+        },
+        {
+          "name": "json_tricks",
+          "version": "3.34.0"
+        },
+        {
+          "name": "narwhals",
+          "version": "2.31.0"
+        },
+        {
+          "name": "nni",
+          "version": "999.0.0"
+        },
+        {
+          "name": "numpy",
+          "version": "2.6.0"
+        },
+        {
+          "name": "nvidia-ml-py",
+          "version": "13.620.70"
+        },
+        {
+          "name": "packaging",
+          "version": "26.4"
+        },
+        {
+          "name": "pandas",
+          "version": "3.1.2"
+        },
+        {
+          "name": "pip",
+          "version": "25.0.1"
+        },
+        {
+          "name": "pluggy",
+          "version": "1.7.0"
+        },
+        {
+          "name": "prettytable",
+          "version": "3.19.0"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2"
+        },
+        {
+          "name": "Pygments",
+          "version": "2.21.1"
+        },
+        {
+          "name": "pytest",
+          "version": "9.2.0"
+        },
+        {
+          "name": "python-dateutil",
+          "version": "4.0.0"
+        },
+        {
+          "name": "PythonWebHDFS",
+          "version": "0.2.3"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.5"
+        },
+        {
+          "name": "requests",
+          "version": "2.34.2"
+        },
+        {
+          "name": "responses",
+          "version": "0.26.3"
+        },
+        {
+          "name": "schema",
+          "version": "0.7.8"
+        },
+        {
+          "name": "scikit-learn",
+          "version": "1.10.0"
+        },
+        {
+          "name": "scipy",
+          "version": "1.18.1"
+        },
+        {
+          "name": "simplejson",
+          "version": "4.3.0"
+        },
+        {
+          "name": "threadpoolctl",
+          "version": "3.8.0"
+        },
+        {
+          "name": "tqdm",
+          "version": "4.70.2"
+        },
+        {
+          "name": "typeguard",
+          "version": "4.1.2"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026.6"
+        },
+        {
+          "name": "urllib3",
+          "version": "2.8.1"
+        },
+        {
+          "name": "wcwidth",
+          "version": "0.9.7"
+        },
+        {
+          "name": "websockets",
+          "version": "17.4"
+        }
+      ]
+    },
+    {
+      "job": 163997333865,
+      "python": "3.13.18",
+      "head": "f6674e33a8609cd945c572f2acbfe5e2e853eddc",
+      "tree": "4ff5b92e20ee7bb43f2584a5c9f90a43f1dcf318",
+      "wheel": {
+        "bytes": 77642726,
+        "name": "nni-999.0.0-py3-none-linux_x86_64.whl",
+        "sha256": "ca27b9fbe467a354b372dc06c906925babae04c8e74ec812f15f58d26d9f2339"
+      },
+      "installed_distributions": [
+        {
+          "name": "astor",
+          "version": "0.8.1"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20"
+        },
+        {
+          "name": "charset-normalizer",
+          "version": "3.5.3"
+        },
+        {
+          "name": "cloudpickle",
+          "version": "3.1.3"
+        },
+        {
+          "name": "colorama",
+          "version": "0.4.6"
+        },
+        {
+          "name": "filelock",
+          "version": "3.11.0"
+        },
+        {
+          "name": "idna",
+          "version": "3.22"
+        },
+        {
+          "name": "iniconfig",
+          "version": "2.3.1"
+        },
+        {
+          "name": "joblib",
+          "version": "1.6.0"
+        },
+        {
+          "name": "json_tricks",
+          "version": "3.34.0"
+        },
+        {
+          "name": "narwhals",
+          "version": "2.31.0"
+        },
+        {
+          "name": "nni",
+          "version": "999.0.0"
+        },
+        {
+          "name": "numpy",
+          "version": "2.6.0"
+        },
+        {
+          "name": "nvidia-ml-py",
+          "version": "13.620.70"
+        },
+        {
+          "name": "packaging",
+          "version": "26.4"
+        },
+        {
+          "name": "pandas",
+          "version": "3.1.2"
+        },
+        {
+          "name": "pip",
+          "version": "26.2.2"
+        },
+        {
+          "name": "pluggy",
+          "version": "1.7.0"
+        },
+        {
+          "name": "prettytable",
+          "version": "3.19.0"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2"
+        },
+        {
+          "name": "Pygments",
+          "version": "2.21.1"
+        },
+        {
+          "name": "pytest",
+          "version": "9.2.0"
+        },
+        {
+          "name": "python-dateutil",
+          "version": "4.0.0"
+        },
+        {
+          "name": "PythonWebHDFS",
+          "version": "0.2.3"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.5"
+        },
+        {
+          "name": "requests",
+          "version": "2.34.2"
+        },
+        {
+          "name": "responses",
+          "version": "0.26.3"
+        },
+        {
+          "name": "schema",
+          "version": "0.7.8"
+        },
+        {
+          "name": "scikit-learn",
+          "version": "1.10.0"
+        },
+        {
+          "name": "scipy",
+          "version": "1.18.1"
+        },
+        {
+          "name": "simplejson",
+          "version": "4.3.0"
+        },
+        {
+          "name": "threadpoolctl",
+          "version": "3.8.0"
+        },
+        {
+          "name": "tqdm",
+          "version": "4.70.2"
+        },
+        {
+          "name": "typeguard",
+          "version": "4.1.2"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026.6"
+        },
+        {
+          "name": "urllib3",
+          "version": "2.8.1"
+        },
+        {
+          "name": "wcwidth",
+          "version": "0.9.7"
+        },
+        {
+          "name": "websockets",
+          "version": "17.4"
+        }
+      ]
+    },
+    {
+      "job": 163997333476,
+      "python": "3.14.10",
+      "head": "f6674e33a8609cd945c572f2acbfe5e2e853eddc",
+      "tree": "4ff5b92e20ee7bb43f2584a5c9f90a43f1dcf318",
+      "wheel": {
+        "bytes": 77642724,
+        "name": "nni-999.0.0-py3-none-linux_x86_64.whl",
+        "sha256": "477edf98f1a14814f44efbff7bfce0a3bb7b161c3102f5dcb5d3d9e90fe2d7b5"
+      },
+      "installed_distributions": [
+        {
+          "name": "astor",
+          "version": "0.8.1"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20"
+        },
+        {
+          "name": "charset-normalizer",
+          "version": "3.5.3"
+        },
+        {
+          "name": "cloudpickle",
+          "version": "3.1.3"
+        },
+        {
+          "name": "colorama",
+          "version": "0.4.6"
+        },
+        {
+          "name": "filelock",
+          "version": "3.11.0"
+        },
+        {
+          "name": "idna",
+          "version": "3.22"
+        },
+        {
+          "name": "iniconfig",
+          "version": "2.3.1"
+        },
+        {
+          "name": "joblib",
+          "version": "1.6.0"
+        },
+        {
+          "name": "json_tricks",
+          "version": "3.34.0"
+        },
+        {
+          "name": "narwhals",
+          "version": "2.31.0"
+        },
+        {
+          "name": "nni",
+          "version": "999.0.0"
+        },
+        {
+          "name": "numpy",
+          "version": "2.6.0"
+        },
+        {
+          "name": "nvidia-ml-py",
+          "version": "13.620.70"
+        },
+        {
+          "name": "packaging",
+          "version": "26.4"
+        },
+        {
+          "name": "pandas",
+          "version": "3.1.2"
+        },
+        {
+          "name": "pip",
+          "version": "26.2.2"
+        },
+        {
+          "name": "pluggy",
+          "version": "1.7.0"
+        },
+        {
+          "name": "prettytable",
+          "version": "3.19.0"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2"
+        },
+        {
+          "name": "Pygments",
+          "version": "2.21.1"
+        },
+        {
+          "name": "pytest",
+          "version": "9.2.0"
+        },
+        {
+          "name": "python-dateutil",
+          "version": "4.0.0"
+        },
+        {
+          "name": "PythonWebHDFS",
+          "version": "0.2.3"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.5"
+        },
+        {
+          "name": "requests",
+          "version": "2.34.2"
+        },
+        {
+          "name": "responses",
+          "version": "0.26.3"
+        },
+        {
+          "name": "schema",
+          "version": "0.7.8"
+        },
+        {
+          "name": "scikit-learn",
+          "version": "1.10.0"
+        },
+        {
+          "name": "scipy",
+          "version": "1.18.1"
+        },
+        {
+          "name": "simplejson",
+          "version": "4.3.0"
+        },
+        {
+          "name": "threadpoolctl",
+          "version": "3.8.0"
+        },
+        {
+          "name": "tqdm",
+          "version": "4.70.2"
+        },
+        {
+          "name": "typeguard",
+          "version": "4.6.0"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026.6"
+        },
+        {
+          "name": "urllib3",
+          "version": "2.8.1"
+        },
+        {
+          "name": "wcwidth",
+          "version": "0.9.7"
+        },
+        {
+          "name": "websockets",
+          "version": "17.4"
+        }
+      ]
+    },
+    {
+      "job": 163997333817,
+      "python": "3.15.2",
+      "head": "f6674e33a8609cd945c572f2acbfe5e2e853eddc",
+      "tree": "4ff5b92e20ee7bb43f2584a5c9f90a43f1dcf318",
+      "wheel": {
+        "bytes": 77642726,
+        "name": "nni-999.0.0-py3-none-linux_x86_64.whl",
+        "sha256": "de45d1bb0497a92211c947f196e6ce9d535484425cda16c260a3bedc93d1977a"
+      },
+      "installed_distributions": [
+        {
+          "name": "astor",
+          "version": "0.8.1"
+        },
+        {
+          "name": "certifi",
+          "version": "2026.11.20"
+        },
+        {
+          "name": "charset-normalizer",
+          "version": "3.5.3"
+        },
+        {
+          "name": "cloudpickle",
+          "version": "3.1.3"
+        },
+        {
+          "name": "colorama",
+          "version": "0.4.6"
+        },
+        {
+          "name": "filelock",
+          "version": "3.11.0"
+        },
+        {
+          "name": "idna",
+          "version": "3.22"
+        },
+        {
+          "name": "iniconfig",
+          "version": "2.3.1"
+        },
+        {
+          "name": "joblib",
+          "version": "1.6.0"
+        },
+        {
+          "name": "json_tricks",
+          "version": "3.34.0"
+        },
+        {
+          "name": "narwhals",
+          "version": "2.31.0"
+        },
+        {
+          "name": "nni",
+          "version": "999.0.0"
+        },
+        {
+          "name": "numpy",
+          "version": "2.6.0"
+        },
+        {
+          "name": "nvidia-ml-py",
+          "version": "13.620.70"
+        },
+        {
+          "name": "packaging",
+          "version": "26.4"
+        },
+        {
+          "name": "pandas",
+          "version": "3.1.2"
+        },
+        {
+          "name": "pip",
+          "version": "26.2.2"
+        },
+        {
+          "name": "pluggy",
+          "version": "1.7.0"
+        },
+        {
+          "name": "prettytable",
+          "version": "3.19.0"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2"
+        },
+        {
+          "name": "Pygments",
+          "version": "2.21.1"
+        },
+        {
+          "name": "pytest",
+          "version": "9.2.0"
+        },
+        {
+          "name": "python-dateutil",
+          "version": "4.0.0"
+        },
+        {
+          "name": "PythonWebHDFS",
+          "version": "0.2.3"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.5"
+        },
+        {
+          "name": "requests",
+          "version": "2.34.2"
+        },
+        {
+          "name": "responses",
+          "version": "0.26.3"
+        },
+        {
+          "name": "schema",
+          "version": "0.7.8"
+        },
+        {
+          "name": "scikit-learn",
+          "version": "1.10.0"
+        },
+        {
+          "name": "scipy",
+          "version": "1.18.1"
+        },
+        {
+          "name": "simplejson",
+          "version": "4.3.0"
+        },
+        {
+          "name": "threadpoolctl",
+          "version": "3.8.0"
+        },
+        {
+          "name": "tqdm",
+          "version": "4.70.2"
+        },
+        {
+          "name": "typeguard",
+          "version": "4.6.0"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026.6"
+        },
+        {
+          "name": "urllib3",
+          "version": "2.8.1"
+        },
+        {
+          "name": "wcwidth",
+          "version": "0.9.7"
+        },
+        {
+          "name": "websockets",
+          "version": "17.4"
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,9 @@
-# Locked Linux release packaging — qualification candidate
+# Locked Linux release packaging — approved core build
 
 The previously validated independent installer, direct Arborist audit backend and
 signature-qualified Node 24.24.0 are used for the default Linux x86_64 release
-build. This proposal does not authorize distribution of wheels. Until reviewed
-and accepted, execute it only in disposable qualification checkouts.
+build. The core build policy is approved; this does not authorize distribution
+of wheels. Execute qualification builds only in clean disposable checkouts.
 
 Requirements: rootless Linux x86_64 with glibc >= 2.28, kernel >= 4.18, Python
 3.11+, bubblewrap, GCC/G++, Python venv and access to the public npm registry,
@@ -28,7 +28,7 @@ This receipt detects accidental stale or altered staging, not malicious forgery
 or a complete signed source/build attestation.
 
 Automatic TypeScript development builds and unsupported-platform release builds
-are intentionally rejected by this candidate, including GLOBAL_TOOLCHAIN legacy
+are intentionally rejected by the approved policy, including GLOBAL_TOOLCHAIN legacy
 fallback. Python-only source use via PYTHONPATH is the documented alternative.
 The legacy explicit develop --skip-ts command is retained, not newly qualified.
 PEP 517 metadata is available without staging; an actual wheel still requires
@@ -46,6 +46,6 @@ release publication or security waiver is implied.
 
 Python backend: root pyproject.toml declares the isolated setuptools backend
 and exact build-tool versions. Fetch those build inputs before any offline
-wheel build. Proposed package metadata requires ordinary CPython 3.11 through
-3.15; see ../SUPPORT.md for pending qualification and policy approval.
+wheel build. Approved package metadata requires ordinary CPython 3.11 through
+3.15; see ../SUPPORT.md for verified qualification and support boundaries.
 Runtime requirements remain unchanged.
