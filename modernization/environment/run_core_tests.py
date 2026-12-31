@@ -14,6 +14,7 @@ TEST_FILES = (
     'test/ut/experiment/test_config_base.py',
     'test/ut/experiment/test_exp_config.py',
     'test/ut/experiment/test_search_space.py',
+    'test/ut/experiment/test_modern_lifecycle.py',
     'test/ut/sdk/test_hpo_formatting.py',
     'test/ut/sdk/test_hpo_dedup.py',
     'test/ut/sdk/test_hpo_validation.py',

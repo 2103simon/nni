@@ -52,6 +52,7 @@ wheel)
     mkdir "$root/config"
     offline "$runtime" -I -B "$repo/ts/nni_manager/test/integration/httpMigration/hpo-smoke.py" "$root/installed-hpo"
     echo PEP517_INSTALLED_HPO PASS
+    offline "$runtime" -I -B "$repo/ts/nni_manager/test/integration/httpMigration/local-lifecycle.py" "$root/local-lifecycle"
     ;;
 *) exit 2;;
 esac

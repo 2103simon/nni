@@ -153,14 +153,27 @@ class Experiment:
         run_mode
             Running the experiment in foreground or background
         """
-        if run_mode is not RunMode.Detach:
-            # If the experiment ends normally without KeyboardInterrupt, stop won't be automatically called.
-            # As a result, NNI manager will continue to run in the background, even after run() exits.
-            # To kill it, either call stop() manually, or atexit will clean it up at process exit.
-            atexit.register(self.stop)
+        try:
+            self._start_logging(debug)
+            self._start_nni_manager(port, debug, run_mode, None, [])
+        except BaseException as error:
+            # Launcher owns cleanup of a partially started manager. If it
+            # returned a handle before later startup work failed, stop it.
+            try:
+                if self._proc is not None:
+                    self._stop_nni_manager()
+            except BaseException as cleanup_error:
+                error.add_note(f'Failed to stop manager after startup error: {cleanup_error!r}')
+            try:
+                self._stop_logging()
+            except BaseException as cleanup_error:
+                error.add_note(f'Failed to close experiment log after startup error: {cleanup_error!r}')
+            raise
 
-        self._start_logging(debug)
-        self._start_nni_manager(port, debug, run_mode, None, [])
+        if run_mode is not RunMode.Detach:
+            # Register only after startup succeeded; failed startups must
+            # not leave an exit callback for an experiment that never ran.
+            atexit.register(self.stop)
 
     def _stop_logging(self) -> None:
         stop_experiment_logging(self.id)
@@ -185,10 +198,18 @@ class Experiment:
         _logger.info('Stopping experiment, please wait...')
         atexit.unregister(self.stop)
         _logger.info('Saving experiment checkpoint...')
-        self.save_checkpoint()
-        _logger.info('Stopping NNI manager, if any...')
-        self._stop_nni_manager()
-        self._stop_logging()
+        errors = []
+        # A failed checkpoint must not prevent process/log cleanup.
+        for operation in (self.save_checkpoint, self._stop_nni_manager, self._stop_logging):
+            try:
+                operation()
+            except BaseException as error:
+                errors.append(error)
+        if errors:
+            primary = errors[0]
+            for error in errors[1:]:
+                primary.add_note(f'Additional experiment stop failure: {error!r}')
+            raise primary
         _logger.info('Experiment stopped.')
 
     def _wait_completion(self) -> bool:

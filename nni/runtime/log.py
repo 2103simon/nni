@@ -143,6 +143,7 @@ def stop_experiment_logging(experiment_id: str) -> None:
     handler = _handlers.pop(experiment_id, None)
     if handler is not None:
         _root_logger.removeHandler(handler)
+        handler.close()
 
 def enable_global_logging(enable: bool = True) -> None:
     """
