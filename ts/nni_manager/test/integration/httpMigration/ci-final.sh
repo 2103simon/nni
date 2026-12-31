@@ -15,7 +15,7 @@ out="${NNI_FINAL_OUTPUT:?}"
 [[ ! -e "$out" && ! -L "$out" ]]
 mkdir "$out"
 test -x "$python"
-test "$( "$node" --version )" = v24.23.0
+test "$( "$node" --version )" = v24.24.0
 test ! -e "$node_root/lib/node_modules/npm"
 "$python" -I -B - "$pipeline/evidence/summary.json" <<'PY'
 import json,sys

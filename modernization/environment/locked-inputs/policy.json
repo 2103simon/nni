@@ -7534,7 +7534,19 @@
     "package.json": "c8114f86dccf1c12a0d5a146363e7fff90740a174cdd1ef6e702d657852cd477",
     "pacote-fetcher.js": "011b18b367fcdb77183ef23758a9b602cb824651d43f01fcbc887e17131cd44b"
   },
-  "node_archive_sha256": "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369",
+  "node_archive_sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+  "node_signature_qualification": {
+    "archive_sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+    "binary_sha256": "33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f",
+    "checksums_sha256": "b32739fdcdf461db1b6a446350f9fbc8fe147e65bc38976015c6553181de21cb",
+    "ci_reverification": "archive SHA256; not a new signature verification",
+    "detached_signature_sha256": "fb4a75d822d095c3aae58b81dec0606aa898f4a0aacbe712d97c4ef5e56759af",
+    "keyring_sha256": "2d5a087531d38843270f5e42961fb930f67f577d9c99028c05afce1c4e2ffe21",
+    "primary_fingerprint": "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356",
+    "signing_fingerprint": "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356",
+    "trust": "explicit maintainer-provided release keyring",
+    "version": "v24.24.0"
+  },
   "scope": "qualification-only-linux-x86_64",
   "source_sha256": {
     "modernization/environment/locked_release.py": "1332c19fc2e9803bf2945b8aa4498f99a12b6631d47ba609fbc43110d73fd8e8",

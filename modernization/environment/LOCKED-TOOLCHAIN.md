@@ -19,7 +19,7 @@ public npm registry and nodejs.org. Build Python dependencies are separately
 version-pinned, not a fully hash-locked Python supply chain.
 
 This is NOT production release authorization. The current qualification binary is
-Node 24.23.0, pinned by SHA-256 but not freshly signature-qualified. The opt-in
+Node 24.24.0, qualified against a signed release checksum using an explicitly trusted maintainer keyring. CI reacquires the exact archive SHA-256. The opt-in
 build_ts helper accepts only the test release version 999.0.0. Legacy development
 and other platform paths remain unchanged and are not security-cleared. Do not
 publish wheels or enable the default production packaging path until the signed

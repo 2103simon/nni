@@ -3,7 +3,7 @@
 
 No full npm CLI. Exact input policy, public registry acquisition with SRI,
 confined bootstrap/audit/install/build. The pinned Node is a qualification
-binary, NOT a signed replacement or a production release authorization.
+binary qualified against signed release bytes; not production release authorization.
 """
 import argparse
 import base64
@@ -141,10 +141,10 @@ try:
                 if i==2:
                     raise
                 time.sleep(i+1)
-    node_version="v24.23.0"
-    node_archive=SCRATCH/"node-v24.23.0-linux-x64.tar.xz"
-    need(policy["node_archive_sha256"]=="2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369","qualification Node policy differs")
-    acquire("https://nodejs.org/dist/v24.23.0/"+node_archive.name,policy["node_archive_sha256"],"sha256",node_archive,128*1024*1024)
+    node_version="v24.24.0"
+    node_archive=SCRATCH/"node-v24.24.0-linux-x64.tar.xz"
+    need(policy["node_archive_sha256"]=="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17","qualification Node policy differs")
+    acquire("https://nodejs.org/dist/v24.24.0/"+node_archive.name,policy["node_archive_sha256"],"sha256",node_archive,128*1024*1024)
     key=None
     import platform
     need(sys.platform=="linux" and platform.machine()=="x86_64","Linux x86_64 required")
@@ -184,11 +184,11 @@ try:
     need(node.is_file() and (node_root/"include/node/node.h").is_file() and
          (node_root/"include/node/common.gypi").is_file() and not (node_root/"lib").exists(),"minimal Node subset incomplete")
     if not key:
-        need(digest(node)=="20cde0b1c49e2e26eb1807a4db216f18b015dd4c94e7a04fcab6b1bbaed35ec7","accepted Node binary differs")
+        need(digest(node)=="33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f","accepted Node binary differs")
     write("minimal-node-inventory.json",{"version":node_version,"archive_sha256":digest(node_archive),
-          "signed_replacement":bool(key),"files":sorted(inventory,key=lambda x:x["path"]),"bundled_npm_extracted":False})
+          "signed_replacement":False,"prior_signature_qualification":True,"files":sorted(inventory,key=lambda x:x["path"]),"bundled_npm_extracted":False})
     RESULT["stages"]["minimal-node"]={"status":"PASS","version":node_version,"node_sha256":digest(node),
-          "signed_replacement":bool(key),"bundled_npm_present":False}
+          "signed_replacement":False,"prior_signature_qualification":True,"bundled_npm_present":False}
     def verify_build_receipts(log,err,trees):
         # A command echo contains the JS probe's string literal. Only a
         # complete output line can establish that the probe actually ran.
