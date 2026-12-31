@@ -92,10 +92,19 @@ def acq_max(f_acq, gp, y_max, bounds, space, num_warmup, num_starting_points):
         [[bound['_value'][0], bound['_value'][1 if bound['_type'] == 'quniform'
             or bound['_type'] == 'qloguniform' else -1]] for bound in bounds])
 
+    # scipy.optimize.minimize expects a 1-D initial point and a scalar
+    # objective; the GP predictor still expects a 2-D sample matrix.
+    def objective(x):
+        return -np.asarray(f_acq(x.reshape(1, -1), gp=gp, y_max=y_max)).item()
+
+    # randint's upper bound is exclusive in NNI search spaces.
+    for i, bound in enumerate(bounds):
+        if bound['_type'] == 'randint':
+            bounds_minmax[i, 1] = bound['_value'][1] - 1
+
     for x_try in x_seeds:
-        # Find the minimum of minus the acquisition function
-        res = minimize(lambda x: -f_acq(x.reshape(1, -1), gp=gp, y_max=y_max),
-                       x_try.reshape(1, -1),
+        res = minimize(objective,
+                       np.asarray(x_try).reshape(-1),
                        bounds=bounds_minmax,
                        method="L-BFGS-B")
 
@@ -104,9 +113,10 @@ def acq_max(f_acq, gp, y_max, bounds, space, num_warmup, num_starting_points):
             continue
 
         # Store it if better than previous minimum(maximum).
-        if max_acq is None or -res.fun[0] >= max_acq:
+        acquisition = -float(res.fun)
+        if max_acq is None or acquisition >= max_acq:
             x_max = _match_val_type(res.x, bounds)
-            max_acq = -res.fun[0]
+            max_acq = acquisition
 
     # Clip output to make sure it lies within the bounds. Due to floating
     # point technicalities this is not always the case.

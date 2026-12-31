@@ -30,7 +30,7 @@ def next_hyperparameter_expected_improvement(fun_prediction,
 
     for starting_point in numpy.array(minimize_starting_points):
         res = minimize(fun=_expected_improvement,
-                       x0=starting_point.reshape(1, -1),
+                       x0=starting_point.reshape(-1),
                        bounds=x_bounds_minmax,
                        method="L-BFGS-B",
                        args=(fun_prediction,
@@ -100,7 +100,7 @@ def next_hyperparameter_lowest_confidence(fun_prediction,
 
     for starting_point in numpy.array(minimize_starting_points):
         res = minimize(fun=_lowest_confidence,
-                       x0=starting_point.reshape(1, -1),
+                       x0=starting_point.reshape(-1),
                        bounds=x_bounds_minmax,
                        method="L-BFGS-B",
                        args=(fun_prediction,
@@ -159,7 +159,7 @@ def next_hyperparameter_lowest_mu(fun_prediction,
 
     for starting_point in numpy.array(minimize_starting_points):
         res = minimize(fun=_lowest_mu,
-                       x0=starting_point.reshape(1, -1),
+                       x0=starting_point.reshape(-1),
                        bounds=x_bounds_minmax,
                        method="L-BFGS-B",
                        args=(fun_prediction, fun_prediction_args,

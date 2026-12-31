@@ -837,3 +837,8 @@ Document exact supported interpreter/OS/architecture combinations from successfu
 ## 2026-12-31 B05 acceptance and next delivery
 
 [PR #27](https://github.com/2103simon/nni/pull/27) CI accepted in defined Python packaging scope; maintainer merge decision pending. Next consolidated WP02/B08 local runtime candidate adds Random/TPE, failure/cancellation, resume/view, trusted serializer and process/log cleanup to the existing installed-wheel matrix. No optional integration scope expansion. All gates pending actual CI.
+
+
+## 2026-12-31 — local runtime and native algorithm delivery
+
+PR #27 merged (8fc5796b4115bf72012b99c3ac8fcdf1f2028737); PR #28 accepted local installed CPU runtime on 3.11/3.14 and ready for merge. Next consolidated WP03 numerical/algorithm compatibility candidate addresses GP and Metis acquisition API regressions and exercises Evolution, RegularizedEvolution (NAS space only), Medianstop and Hyperband bracket behavior. No optional integrations or new dependency scope. Next B09 support matrix/release policy. Residual qualification explicitly remains open.
