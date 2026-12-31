@@ -850,3 +850,8 @@ Document exact supported interpreter/OS/architecture combinations from successfu
 ## 2026-12-31 — local runtime and native algorithm delivery
 
 PR #27 merged (8fc5796b4115bf72012b99c3ac8fcdf1f2028737); PR #28 accepted local installed CPU runtime on 3.11/3.14 and ready for merge. Next consolidated WP03 numerical/algorithm compatibility candidate addresses GP and Metis acquisition API regressions and exercises Evolution, RegularizedEvolution (NAS space only), Medianstop and Hyperband bracket behavior. No optional integrations or new dependency scope. Next B09 support matrix/release policy. Residual qualification explicitly remains open.
+
+
+## 2026-12-31 — documentation/security merged, unpublished release candidate
+
+PR #31 merged at `23995a5ad57a3b48f0e3d11e174d593553ee729e`: 11/11 CI jobs, 15 clean current Python audit scopes, five installed-wheel lifecycle results. Core modernization remains complete. Next: [provisional release candidate](modernization/RELEASE-NOTES.md), fresh actual version build and independent artifact verification. No scope expansion, tag, publication or master integration approved. [Release gates](modernization/RELEASE-READINESS.md).
