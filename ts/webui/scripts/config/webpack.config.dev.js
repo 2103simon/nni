@@ -2,9 +2,8 @@
 
 const resolve = require('resolve');
 
-const HtmlWebpackPlugin = require('html-webpack-plugin');
+const StaticHtmlPlugin = require('./static-html-plugin');
 const MonacoWebpackPlugin = require('monaco-editor-webpack-plugin');
-const InterpolateHtmlPlugin = require('react-dev-utils/InterpolateHtmlPlugin');
 const ModuleNotFoundPlugin = require('react-dev-utils/ModuleNotFoundPlugin');
 
 const getClientEnvironment = require('./env');
@@ -80,9 +79,8 @@ const config = {
         ],
     },
     plugins: [
-        new HtmlWebpackPlugin({ inject: true, template: paths.appHtml }),
+        new StaticHtmlPlugin(paths.appHtml),
         new MonacoWebpackPlugin({ languages: [ 'json' ] }),
-        new InterpolateHtmlPlugin(HtmlWebpackPlugin, env.raw),
         new ModuleNotFoundPlugin(paths.appPath),
     ],
     performance: { hints: false },

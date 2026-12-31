@@ -1,6 +1,6 @@
 import React, { useState, useContext, useCallback } from 'react';
 import { Stack, Callout, Link, IconButton, IStackTokens } from '@fluentui/react';
-import { useId } from '@uifabric/react-hooks';
+
 import { EXPERIMENT } from '@static/datamodel';
 import { getPrefix } from '@static/function';
 import LogPanel from '@components/nav/slideNav/LogPanel';
@@ -15,8 +15,8 @@ const focusMetricGap: IStackTokens = {
 };
 
 export const BasicInfo = (): any => {
-    const labelId: string = useId('callout-label');
-    const descriptionId: string = useId('callout-description');
+    const labelId: string = 'callout-label-' + React.useId();
+    const descriptionId: string = 'callout-description-' + React.useId();
     const ref = React.createRef<HTMLDivElement>();
     const [isCalloutVisible, setCalloutVisible] = useState(false);
     const [isShowLogPanel, setShowLogPanel] = useState(false);
