@@ -6,9 +6,9 @@ Read [AGENTS.md](AGENTS.md) before contributing. Detailed findings and task evid
 
 ## Current delivery checkpoint — 2026-12-31
 
-[PR #26](https://github.com/2103simon/nni/pull/26) merged into the integration branch at `ccb51d138c699171a7887c64bd2c340109b9b166`. Critical HTTP chain remediation, manager/WebUI, signed Node 24.24.0, locked npm-CLI-free release pipeline, tested Linux wheel/HPO, Windows browser smoke and real Kubernetes API/local CONNECT accepted in defined scopes. All five final exact-head CI jobs passed. Residual live-service qualification is explicitly sequenced to the [tracked follow-up](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641), not waived; applicable release/deployment gates remain blocked. Historical records below are preserved.
+PRs [#26](https://github.com/2103simon/nni/pull/26), [#27](https://github.com/2103simon/nni/pull/27) and [#28](https://github.com/2103simon/nni/pull/28) merged. Critical HTTP remediation, locked Linux manager/WebUI/Node toolchain, PEP 517 packaging and installed local CPU experiment lifecycle accepted. [PR #29](https://github.com/2103simon/nni/pull/29) all five jobs passed, 642 core tests and 40 new numerical algorithm cases, ready for maintainer merge.
 
-**Next consolidated delivery:** B05 / WP01 modern Python build backend, with actual PEP 517 wheel and installed-runtime CI using the existing manager stage; then WP02 local experiment lifecycle, WP03 built-in HPO algorithms, and B09/WP05 verified Python support/release matrix. Optional WP06 integrations remain deferred until core acceptance. Freeze each PR's scope and reuse exact accepted evidence; do not add speculative tasks or claim untested support. No release or master merge authorization.
+**Final core candidate:** B09/WP05 expands the full CI matrix across CPython 3.11–3.15 in parallel, retains test wheels and qualification receipts, and proposes accurate package metadata and [support/release policy](modernization/SUPPORT.md). Requires all matrix results and explicit support-policy approval. No new optional infrastructure lanes. [Residual live-service qualification](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641) remains open, not waived. No master merge or release authorization. Historical entries below are dated evidence.
 
 ## Mission and initial scope
 

@@ -53,3 +53,7 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 ## Handoff
 
 Next action: [B01 regression CI](build/B01.md) verified and merged; expand incrementally with B09.
+
+## 2026-12-31 consolidated B09 candidate
+
+PRs #26–#29 accepted in defined scopes (merge #29 pending). Expand core and manager/installed-wheel CI across 3.11–3.15 with all original gates, version receipts and test wheel artifacts. Proposed bounded support policy and release procedure in [SUPPORT.md](SUPPORT.md); no publish automation. Required CI cannot allow failure. Native Windows/macOS/arm64, optional framework and residual live qualification outside this core candidate, not waived. Acceptance pending exact-head CI and policy approval.

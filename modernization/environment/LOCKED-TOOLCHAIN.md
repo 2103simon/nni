@@ -46,4 +46,6 @@ release publication or security waiver is implied.
 
 Python backend: root pyproject.toml declares the isolated setuptools backend
 and exact build-tool versions. Fetch those build inputs before any offline
-wheel build. No change to the Python minimum declaration or runtime requirements.
+wheel build. Proposed package metadata requires ordinary CPython 3.11 through
+3.15; see ../SUPPORT.md for pending qualification and policy approval.
+Runtime requirements remain unchanged.

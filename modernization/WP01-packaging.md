@@ -121,3 +121,6 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 ## Handoff
 
 Next action: [B00 baseline](build/B00.md), then B05 backend work independently of B02–B04; converge at B06/B07. PR #5 merged; 47-case source regression baseline retained.
+
+
+2026-12-31: PEP 517, staging, wheel/installation and CLI accepted in tested 3.11/3.14 Linux scope. Proposed final B09 matrix and Python range in [SUPPORT.md](SUPPORT.md); minimum change requires explicit maintainer approval, no blanket support claim.

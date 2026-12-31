@@ -7554,7 +7554,7 @@
     "modernization/environment/locked_pipeline.py": "1cf162d72b6f1b54b0e54452b194f4b03ac4871cc4cbf2efed10f67387ea56cd",
     "modernization/environment/locked_release.py": "d99c40cfe20dd8e0d84ff59430adbacaefa420755e0c65e3701d4539f3bfaa63",
     "pyproject.toml": "f9c470bbc566034042fbdd88f35e5ccd314a5fa273f57ca388af39b5854c97e2",
-    "setup.py": "f16609c5dae43810fa9c2aa10eedefa005186433752acc3c07f81765f001e65e",
+    "setup.py": "13639526c7221c30b5b9d033ac4cac4be378c9fe11641e8820dbd6eed7be5b45",
     "setup_ts.py": "115533aee78c414f1261924c5e9682bab7c77cf92a0b958c389182005458f90a",
     "ts/nni_manager/package-lock.json": "b0a79f91bce4be5525c2557d92b39588d9372341e35f94b636f756a609951cc6",
     "ts/nni_manager/package.json": "80d7a997587ad2442259319f66fa1e6039e2a9f3c984898a7c7290478a428f0c",

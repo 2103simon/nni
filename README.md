@@ -27,6 +27,15 @@ NNI automates feature engineering, neural architecture search, hyperparameter tu
 * **Newly upgraded documentation**: [Doc upgraded](https://nni.readthedocs.io/en/stable)
 
 
+## Modernization branch — installation and compatibility
+
+This fork's modernization branch qualifies local CPU HPO on Linux x86_64.
+See the [current support matrix and build/release policy](modernization/SUPPORT.md)
+for the tested versions, candidate compatibility restrictions and outstanding
+optional/live-service obligations. The historical upstream installation and
+feature information below is retained for reference; it does not certify
+this fork or authorize distribution of its test wheels.
+
 ## Installation
 
 See the [NNI installation guide](https://nni.readthedocs.io/en/stable/installation.html) to install from pip, or build from source.

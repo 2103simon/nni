@@ -43,7 +43,9 @@ if mode == "metadata":
         assert len(report["install"]) == 1
         meta = report["install"][0]["metadata"]
         assert meta["name"] == original["name"] and meta["version"] == version
-        assert meta["requires_python"] == original["python_requires"]
+        assert original["python_requires"] == ">=3.7"
+        from packaging.specifiers import SpecifierSet
+        assert SpecifierSet(meta["requires_python"]) == SpecifierSet(">=3.11,<3.16")
         expected = list(original["install_requires"])
         for extra, rows in original["extras_require"].items():
             for row in rows:
@@ -53,7 +55,7 @@ if mode == "metadata":
                 expected.append(str(req) + "; " + (f"({marker}) and " if marker else "") +
                                 f'extra == "{extra.lower()}"')
         assert normalized(meta["requires_dist"]) == normalized(expected), "requirements/extras drift"
-    print("PEP517_METADATA PASS both versions, original requirements/extras/Python minimum")
+    print("PEP517_METADATA PASS both versions, original requirements/extras; proposed Python 3.11-3.15 range")
 elif mode == "wheel":
     files = list(out.glob("nni-*.whl"))
     assert len(files) == 1 and files[0].name == "nni-999.0.0-py3-none-linux_x86_64.whl"
@@ -74,6 +76,8 @@ elif mode == "wheel":
                 assert int(size) == len(data)
         meta = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/METADATA"))
         assert meta["Version"] == "999.0.0"
+        from packaging.specifiers import SpecifierSet
+        assert SpecifierSet(meta["Requires-Python"]) == SpecifierSet(">=3.11,<3.16")
         tags = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/WHEEL"))
         assert tags.get_all("Tag") == ["py3-none-linux_x86_64"]
         assert b"nnictl = nni.tools.nnictl.nnictl:parse_args" in z.read("nni-999.0.0.dist-info/entry_points.txt")
