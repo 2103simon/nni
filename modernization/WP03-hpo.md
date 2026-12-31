@@ -113,3 +113,7 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 ## Handoff
 
 Next action: PR #5 merged. Primary focus shifts to [Phase 2 build plan](build/README.md); GP/Metis acquisition reproduction and wider tuner validation remain open. BOHB and optional extras remain separately tracked.
+
+## 2026-12-31 — consolidated numerical compatibility candidate
+
+PR #28 accepted local installed Random/TPE and lifecycle on both interpreters. Address known F03-05/F03-06 with SciPy 1-D initial points and scalar GP objective/result; preserve prediction matrix shape, acquisition functions and existing selection logic. GP randint sampling now scalar and exclusive upper bound enforced in acquisition. Add real post-warmup sklearn/SciPy GP tests (both modes, three utilities), six Metis acquisition/constraint controls, Evolution and NAS-specific RegularizedEvolution behavior, Medianstop and Hyperband bracket tests. No optional dependencies, no optimizer-convergence guarantee, no full Metis/PBT/NAS or Hyperband manager-level support claim. Retain all original native and installed tests. Remaining optional backend inventory/qualification stays separate. Exact-head CI required.

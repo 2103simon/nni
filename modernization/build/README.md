@@ -22,7 +22,7 @@ Retain Setuptools, Poetry environment harness, bundled Node architecture, origin
 | B05 | [Python build backend](B05.md) | VERIFIED in tested PEP 517 scope | B00; B01 recommended regression gate |
 | B06 | [Deterministic asset staging](B06.md) | VERIFIED in locked Linux scope | B03, B04, B05 |
 | B07 | [Wheel build and isolated installation](B07.md) | VERIFIED in tested Linux 3.11/3.14 wheel scope | B06 |
-| B08 | [End-to-end local HPO and dashboard](B08.md) | IN PROGRESS — installed Random/TPE and lifecycle CI candidate | B07 |
+| B08 | [End-to-end local HPO and dashboard](B08.md) | VERIFIED in tested installed local lifecycle scope; broader UI interactions remain open | B07 |
 | B09 | [Build CI and verified compatibility matrix](B09.md) | PARTIAL — 3.11/3.14 source/manager CI accepted | B01, B07, B08 |
 
 ## Common acceptance rules
