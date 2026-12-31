@@ -29,11 +29,74 @@ jobs:
       - name: Prepare isolated Python and system sandbox prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y bubblewrap python3-venv
+          sudo apt-get install -y bubblewrap python3-venv apparmor-profiles apparmor-utils
           python -m venv "$RUNNER_TEMP/nni-manager-python"
           "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0
           "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip check
           "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip freeze
+      - name: Qualify rootless Bubblewrap on the hosted Ubuntu runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = Linux
+          test "$GITHUB_ACTIONS" = true
+          test "$(id -u)" -ne 0
+          profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          before=$(cat "$restriction")
+          echo "AppArmor user namespace restriction: $before"
+          host_net=$(readlink /proc/self/ns/net)
+          host_user=$(readlink /proc/self/ns/user)
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/nni-bwrap-probe.XXXXXX")
+          /usr/bin/bwrap --version
+          flags=(--unshare-all --die-with-parent --new-session --clearenv --ro-bind /usr /usr)
+          for q in /bin /lib /lib64 /sbin; do
+            if [[ -L "$q" ]]; then
+              flags+=(--symlink "$(readlink "$q")" "$q")
+            elif [[ -d "$q" ]]; then
+              flags+=(--ro-bind "$q" "$q")
+            fi
+          done
+          flags+=(--proc /proc --dev /dev --tmpfs /tmp --dir /home --dir /home/runner
+                  --chdir /tmp --setenv HOME /home/runner --setenv PATH /usr/bin:/bin
+                  --setenv LANG C.UTF-8)
+          probe() {
+            /usr/bin/timeout 30s /usr/bin/bwrap "${flags[@]}" /usr/bin/python3 -I -B -c '
+          import os, socket, sys
+          assert os.getuid() != 0, "unexpected root execution"
+          assert os.readlink("/proc/self/ns/net") != sys.argv[1], "host network namespace"
+          assert os.readlink("/proc/self/ns/user") != sys.argv[2], "host user namespace"
+          assert {name for _, name in socket.if_nameindex()} == {"lo"}, "unexpected network interfaces"
+          with socket.socket() as listener:
+              listener.bind(("127.0.0.1", 0))
+              listener.listen(1)
+              with socket.create_connection(listener.getsockname(), timeout=2) as client:
+                  with listener.accept()[0] as peer:
+                      client.sendall(b"ok")
+                      assert peer.recv(2) == b"ok"
+          print("ROOTLESS_BWRAP_NETWORK_ISOLATION PASS")
+          ' "$host_net" "$host_user" >"$probe_dir/stdout" 2>"$probe_dir/stderr"
+          }
+          if ! probe; then
+            cat "$probe_dir/stderr"
+            # Only the observed Ubuntu AppArmor compatibility failure is
+            # eligible for the distribution's restrictive bwrap profile.
+            # Do not change global sysctls, run the payload as root, or
+            # fall back to a shared network namespace.
+            test "$before" = 1
+            grep -Fxq 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted' "$probe_dir/stderr"
+            test -f "$profile"
+            dpkg-query -S "$profile" | grep -q '^apparmor-profiles:'
+            sha256sum "$profile"
+            sudo /usr/sbin/apparmor_parser -r -T "$profile"
+            if ! probe; then
+              cat "$probe_dir/stderr"
+              exit 1
+            fi
+          fi
+          cat "$probe_dir/stdout"
+          grep -Fxq 'ROOTLESS_BWRAP_NETWORK_ISOLATION PASS' "$probe_dir/stdout"
+          test "$(cat "$restriction")" = "$before"
       - name: Independent bootstrap, direct audits, locked native and application build
         run: |
           /usr/bin/python3 -I -B modernization/environment/locked_pipeline.py \
@@ -52,6 +115,28 @@ jobs:
           root="$RUNNER_TEMP/nni-locked-pipeline/evidence"
           test -f "$root/summary.json"
           cat "$root/summary.json"
+          # Report bounded stderr/stdout for any failed child, not only
+          # its digest. Encode child output as a single JSON record.
+          python - "$root" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          summary = json.loads((root / "summary.json").read_text())
+          for receipt in summary["commands"]:
+              if receipt["exit"] == 0:
+                  continue
+              label = receipt["label"]
+              if Path(label).name != label or label in ("", ".", ".."):
+                  raise RuntimeError("invalid command label")
+              for stream in ("stdout", "stderr"):
+                  path = root / (label + "." + stream)
+                  if path.is_file():
+                      with path.open("rb") as f:
+                          f.seek(max(0, path.stat().st_size - 32768))
+                          output = f.read(32768).decode("utf-8", errors="replace")
+                      print(json.dumps({"failed_command": label, "stream": stream,
+                                        "tail": output}, ensure_ascii=True))
+          PY
           for file in release-build-receipts.json bootstrap-tree-equivalence.json release-build-ts.stdout release-build-ts.stderr; do
             if [[ -f "$root/$file" ]]; then cat "$root/$file"; fi
           done
