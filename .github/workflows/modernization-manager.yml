@@ -140,6 +140,32 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+      - name: Audit exact Python qualification and build environments
+        id: python_audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/nni-audit-tool"
+          python -m venv "$root"
+          mkdir "$root/inputs"
+          "$root/bin/python" -m pip --isolated download --only-binary=:all: --no-deps \
+            --dest "$root/inputs" pip-audit==2.10.1
+          printf '%s  %s\n' 99ef3f600a317c1945f1e89e227ef26e1c2d618429b8bd3fa6f4f7c440c4611a \
+            "$root/inputs/pip_audit-2.10.1-py3-none-any.whl" | sha256sum -c -
+          "$root/bin/python" -m pip --isolated install --only-binary=:all: \
+            "$root/inputs/pip_audit-2.10.1-py3-none-any.whl"
+          "$root/bin/python" -m pip check
+          "$root/bin/python" -m pip_audit --version
+          "$root/bin/python" -m pip list --format=json
+          "$RUNNER_TEMP/nni-manager-python/bin/python" -I -B modernization/environment/audit_python.py
+      - name: Retain Python audit receipts even on findings
+        if: ${{ !cancelled() && steps.python_audit.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: nni-python-audit-py${{ matrix.python-version }}
+          path: ${{ runner.temp }}/nni-python-audit/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Report direct audit and build receipts
         if: ${{ !cancelled() }}
         shell: bash

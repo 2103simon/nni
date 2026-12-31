@@ -21,6 +21,21 @@ release scope decision must be explicit, not inferred as a waiver.
 
 ## Python advisory review
 
+The [PR30 installed inventories](security/pr30-python-inventories.json) are
+extracted from the exact five CI receipt records, not newly resolved package
+lists or a hash lock. The new manager CI step checks these historical inventories
+and its current installed wheel/test environment, isolated PEP 517 frontend
+and locked-pipeline Python build environment using pip-audit 2.10.1 and the
+PyPI advisory service. The auditor wheel SHA256 is checked against its PyPI
+release receipt; its own dependencies are separately resolved, not hash-locked.
+The local test-only nni==999.0.0 project is explicitly excluded from the
+third-party advisory query; source review and application qualification remain
+separate. No ignore flags or automatic fixes. Historical findings are reported
+for triage; current findings, missing/skipped packages, audit failures or a
+failed known-vulnerable positive control fail the new CI gate. No re-resolution
+of audited identities. Reports are retained even on findings.
+
+
 Audit the actual resolved package inventories, not only direct requirements.
 Distinguish historical findings from current unresolved issues and retain
 positive-control, audit coverage and result receipts. Do not ignore findings
