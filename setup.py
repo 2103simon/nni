@@ -130,10 +130,14 @@ def _setup():
         license = 'MIT',
         classifiers = [
             'License :: OSI Approved :: MIT License',
-            'Operating System :: MacOS :: MacOS X',
-            'Operating System :: Microsoft :: Windows :: Windows 10',
             'Operating System :: POSIX :: Linux',
             'Programming Language :: Python :: 3 :: Only',
+            'Programming Language :: Python :: 3.11',
+            'Programming Language :: Python :: 3.12',
+            'Programming Language :: Python :: 3.13',
+            'Programming Language :: Python :: 3.14',
+            'Programming Language :: Python :: 3.15',
+            'Programming Language :: Python :: Implementation :: CPython',
             'Topic :: Scientific/Engineering :: Artificial Intelligence',
         ],
 
@@ -146,7 +150,7 @@ def _setup():
 
         data_files = _get_data_files(),
 
-        python_requires = '>=3.7',
+        python_requires = '>=3.11,<3.16',
         install_requires = _read_requirements_txt('dependencies/required.txt'),
         extras_require = {
             'Anneal': _read_requirements_txt('dependencies/required_extra.txt', 'Anneal'),

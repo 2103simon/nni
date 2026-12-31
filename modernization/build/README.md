@@ -2,7 +2,7 @@
 
 [Roadmap](../../ROADMAP.md) · [Agent instructions](../../AGENTS.md) · [WP01](../WP01-packaging.md) · [WP04](../WP04-manager-webui.md) · [WP05](../WP05-ci-maintenance.md)
 
-**Status:** IN PROGRESS (PR #26 merged; B05 next) | **Initialized:** 2026-12-02
+**Status:** IN PROGRESS (B09 final core candidate) | **Initialized:** 2026-12-02
 
 Maintainer agreed to split build work into manageable sub-packages after merging PR #5. Existing 47-case suite passed on CPython 3.11 and 3.14 as reported. No manager, UI or wheel build has yet run. Stable B IDs refine, not replace, WP01/WP04/WP05/WP02 tasks. Each B package can require multiple narrow PRs; numbering is not a PR-number promise. Do not mark parent tasks done from partial evidence.
 
@@ -23,7 +23,7 @@ Retain Setuptools, Poetry environment harness, bundled Node architecture, origin
 | B06 | [Deterministic asset staging](B06.md) | VERIFIED in locked Linux scope | B03, B04, B05 |
 | B07 | [Wheel build and isolated installation](B07.md) | VERIFIED in tested Linux 3.11/3.14 wheel scope | B06 |
 | B08 | [End-to-end local HPO and dashboard](B08.md) | VERIFIED in tested installed local lifecycle scope; broader UI interactions remain open | B07 |
-| B09 | [Build CI and verified compatibility matrix](B09.md) | PARTIAL — 3.11/3.14 source/manager CI accepted | B01, B07, B08 |
+| B09 | [Build CI and verified compatibility matrix](B09.md) | IN PROGRESS — all five target versions, artifact retention and support policy pending CI | B01, B07, B08 |
 
 ## Common acceptance rules
 
