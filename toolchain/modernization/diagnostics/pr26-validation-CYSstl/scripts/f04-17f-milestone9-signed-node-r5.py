@@ -375,13 +375,15 @@ try:
              not any(x.startswith(("[GNUPG:] BADSIG ","[GNUPG:] ERRSIG ","[GNUPG:] EXPKEYSIG ","[GNUPG:] REVKEYSIG ","[GNUPG:] EXPSIG ")) for x in statuses),
              "signature receipt missing or invalid")
         need(digest(keyfile)==digest(keycopy),"trusted release keyring changed during verification")
+        primary=valid[0][11] if len(valid[0])>11 else valid[0][2]
+        need(re.fullmatch(r"[A-F0-9]{40,64}",primary),"primary signing fingerprint differs")
         data=fetch(url+filename,128*1024*1024)
         need(sha(data)==hits[0],"signed archive SHA256 differs")
         archive=SCRATCH/filename
         archive.write_bytes(data)
         archive=retain_archive(archive,hits[0],"signed-node-release","explicit maintainer keyring, valid detached signature and signed SHA256")
         result.update(signature_status="PASS",checksum_signature_verified=True,archive_verified=True,
-                      signing_fingerprint=valid[0][2],primary_fingerprint=valid[0][-1],keyring_sha256=digest(keycopy),
+                      signing_fingerprint=valid[0][2],primary_fingerprint=primary,keyring_sha256=digest(keycopy),
                       retained_archive=archive.relative_to(ROOT).as_posix(),archive_bytes=len(data))
         write("node24-release-candidate.json",result)
         return result
