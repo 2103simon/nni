@@ -1,30 +1,45 @@
 # Run the modernized NNI core
 
-This is the integration branch, not an authorized public release. See
-[approved support](SUPPORT.md) for ordinary CPython 3.11–3.15 and Linux x86_64.
-No GPU framework or Docker installation is needed for this local CPU example.
+[NNI 4.0.0](https://github.com/2103simon/nni/releases/tag/v4.0.0) is the independent fork release published 2026-12-31. See
+[approved support](SUPPORT.md) for ordinary CPython 3.11–3.15 on Ubuntu 24.04
+Linux x86_64. No GPU framework or Docker installation is needed for this local
+CPU example. No GitHub login or source checkout is required.
 
-## Use a CI qualification wheel
+## Install the public release
 
-The five PR #30 [qualification artifacts](https://github.com/2103simon/nni/actions/runs/52968173771)
-expire January 14, 2027. For example, with Python 3.14 and an authenticated
-GitHub CLI, in a fresh directory:
+In a fresh directory, select the ZIP matching your Python **minor version**.
+The following uses Python 3.12, independently tested on 3.12.3. Replace both
+`minor` and the interpreter consistently for 3.11, 3.13, 3.14 or 3.15.
+Ensure Python venv support, curl, unzip and sha256sum are available.
 
-    gh run download 52968173771 --repo 2103simon/nni \
-      --name nni-linux-x86_64-py3.14-qualification --dir qualification
-    (cd qualification && sha256sum -c SHA256SUMS)
-    python3.14 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install qualification/nni-999.0.0-py3-none-linux_x86_64.whl
-    python -m pip check
-    nnictl --help
+```bash
+set -euo pipefail
+minor=3.12
+base=https://github.com/2103simon/nni/releases/download/v4.0.0
+bundle=nni-4.0.0-linux-x86_64-cpython-$minor.zip
+wheel=nni-4.0.0-py3-none-linux_x86_64.whl
+curl -q --fail --location "$base/SHA256SUMS" -o SHA256SUMS
+curl -q --fail --location "$base/$bundle" -o "$bundle"
+awk -v file="$bundle" '$2 == file' SHA256SUMS | sha256sum -c -
+unzip "$bundle" -d distribution
+(cd distribution && sha256sum -c SHA256SUMS)
+python$minor -m venv .venv
+source .venv/bin/activate
+python -m pip install "distribution/$wheel"
+python -m pip check
+python -c 'import importlib.metadata; assert importlib.metadata.version("nni") == "4.0.0"'
+nnictl --help
+```
 
-Compare the wheel digest with the independent CI receipt in PR #30; the
-included checksum alone is not a signed attestation. Fresh pip resolution can
-differ from the qualified inventory. Do not distribute these test wheels as
-production releases. If expired, use the source-build route below.
+Compare the inner wheel digest with the exact independently qualified hashes in
+[publication evidence](PUBLICATION-4.0.0.md). The five wheels have identical
+filenames but different bytes: do not substitute another minor's bundle.
+Checksums and qualification receipts are unsigned, not a signed attestation.
+Fresh dependency resolution may differ from qualified inventories. No fork
+PyPI publication is made; do not substitute `pip install nni`. Use a new venv,
+back up old experiments and load only trusted serialized data.
 
-## Build from source
+## Historical development build from source (not needed for installation)
 
 Use a disposable clean checkout and a virtual environment outside that checkout.
 Install the required system prerequisites in [locked build instructions](environment/LOCKED-TOOLCHAIN.md).
@@ -78,9 +93,14 @@ Create `experiment.py`:
     exp.config.max_trial_number = 6
 
     try:
-        exp.run(8080)
+        assert exp.run(8080) is True
+        assert exp.get_status() == "DONE"
+        jobs = exp.list_trial_jobs()
+        assert len(jobs) == 6 and all(j.status == "SUCCEEDED" for j in jobs)
         results = exp.export_data()
-        assert len(results) == 6
+        assert sorted((r.parameter["x"], r.value) for r in results) == [
+            (x, (x - 2) ** 2) for x in range(6)
+        ]
         best = min(results, key=lambda row: row.value)
         print(best.parameter, best.value)
     finally:

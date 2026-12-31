@@ -1,23 +1,26 @@
 # Release readiness — separate from completed core modernization
 
-Core integration is complete. Public release and production deployment are
-not authorized. Do not reopen accepted core milestones without a changed
-input or demonstrated defect.
+Core integration and the bounded local CPU [4.0.0 release](https://github.com/2103simon/nni/releases/tag/v4.0.0) are complete. Publication and the anonymous public installation test passed on 2026-12-31. See [publication evidence](PUBLICATION-4.0.0.md). This is not authorization for broader production deployments. Do not reopen accepted core milestones without a changed input or demonstrated defect.
 
 | Gate | State / evidence required |
 | --- | --- |
 | Approved core scope | COMPLETE — PRs #26–#30, five interpreters, 11 final CI jobs |
-| Python dependency advisory review | ACCEPTED in PR #31 qualification scope — 15/15 current Python audit scopes clean; repeat for actual candidate |
-| Actual release artifacts | IN PROGRESS — provisional 4.0.0 local CPU candidate, fresh sealed build and full matrix, independent download verification; final version and registry approval pending |
+| Python dependency advisory review | ACCEPTED — PR #31 remediation and PR #32 actual-candidate audit snapshots (15 clean current Python scopes; zero candidate JS findings) |
+| Actual release artifacts | COMPLETE — PR #32 actual 4.0.0 wheels, five interpreter lanes, independent downloaded-byte/RECORD verification |
 | Residual live-service applicability | OPEN for affected deployments — controller-managed training, Azure Files, external OIDC/exec, NFS, registry pull, external proxy |
 | Optional integrations | DEFERRED — no broader compatibility claim; not removed |
-| Publication / master integration | NOT AUTHORIZED — separate maintainer decision after review |
+| Publication / master integration | COMPLETE — maintainer-run publication, master fast-forward and v4.0.0 tag at c528c550094bcb78e1d41918c386bf2cce53ae9b; GitHub Releases only |
+| Public installation | COMPLETE — anonymous download, exact wheel, fresh pip resolution, CLI, six successful GridSearch trials and shutdown on CPython 3.12.3 |
 
 The [tracked live-service follow-up](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641)
 remains open; no new local infrastructure is required for this documentation
 and advisory review. Prior real Kubernetes API and local CONNECT acceptance
 does not qualify actual controllers or external providers. A local-only
 release scope decision must be explicit, not inferred as a waiver.
+
+## Historical qualification and advisory records
+
+Dated notes below record decisions at their original checkpoints; candidate-era restrictions were superseded only for the approved 4.0.0 local CPU publication. No security waiver or scope expansion.
 
 ## Python advisory review
 

@@ -6,7 +6,7 @@
 
 ## Current scope disposition — 2026-12-31
 
-Core packaging/PEP 517 and five-interpreter installed wheel scope verified. Python advisory review and actual release build remain open.
+Core packaging/PEP 517 and five-interpreter installed wheel scope verified. PRs #31–#32 completed the scoped Python advisory and actual release build gates. The published Python 3.12 wheel passed anonymous download, exact hash, fresh install and GridSearch lifecycle on CPython 3.12.3. See [publication evidence](PUBLICATION-4.0.0.md). Broader packaging obligations remain tracked.
 
 PRs #26–#30 merged at core closeout `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. See [approved support](SUPPORT.md), [PR #30 acceptance](https://github.com/2103simon/nni/pull/30) and [release readiness](RELEASE-READINESS.md). Historical task checklists remain evidence; unchecked broader items are not claimed complete.
 
