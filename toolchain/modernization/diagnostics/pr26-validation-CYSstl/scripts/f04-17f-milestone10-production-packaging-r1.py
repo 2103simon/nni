@@ -316,7 +316,8 @@ try:
 
 '''+setup[b:]
     setup=replace(setup,"    shutil.rmtree('toolchain', ignore_errors=True)\n","    shutil.rmtree('toolchain', ignore_errors=True)\n    shutil.rmtree('.locked-production', ignore_errors=True)\n    Path('.nni-locked-release-stage.json').unlink(missing_ok=True)\n")
-    setup=replace(setup,"You can set environment variable GLOBAL_TOOLCHAIN", "You can set environment variable GLOBAL_TOOLCHAIN") if False else setup
+    setup=replace(setup,"You can set environment \x60GLOBAL_TOOLCHAIN=1\x60 to use global node and npm, if you know what you are doing.",
+        "Automatic legacy Node/npm fallback is disabled; see modernization/environment/LOCKED-TOOLCHAIN.md.")
     files["setup_ts.py"]=setup.encode()
     py=src("setup.py")
     # Use the wheel command only for an actual wheel invocation so ordinary
@@ -349,8 +350,22 @@ try:
     setuptools.setup(""")
     py=replace(py,"            'develop': Develop,\n","            'develop': Develop,\n            **wheel_commands,\n")
     py=replace(py,"        open('nni/version.py', 'w').write(f\"__version__ = '{release}'\")","        from modernization.environment.locked_packaging import require_stage\n        require_stage(release)\n        open('nni/version.py', 'w').write(f\"__version__ = '{release}'\")")
-    # Keep metadata and the CI's build_ts route unchanged; document the
-    # new command separately in the locked toolchain policy.
+    a=py.index("## Release ##\n")
+    b=py.index('"""',a)
+    py=py[:a]+"""## Release ##
+
+For the supported Linux x86_64 locked release workflow, use a clean
+disposable Git checkout, a prepared Python packaging environment, and:
+
+  $ NNI_RELEASE=999.0.1 NNI_LOCKED_OUTPUT=/absolute/fresh/output python setup.py build_ts
+  $ NNI_RELEASE=999.0.1 python setup.py bdist_wheel
+
+999.0.1 is a test version, not release authorization. No manylinux or
+unsupported-platform compatibility is claimed. See
+modernization/environment/LOCKED-TOOLCHAIN.md for prerequisites and policy.
+
+"""+py[b:]
+    # The existing CI build_ts qualification mode remains available.
     files["setup.py"]=py.encode()
     helper=src(helperpath)
     helper=replace(helper,'    need(release=="999.0.0" and sys.platform=="linux" and platform.machine()=="x86_64" and Path.cwd()==ROOT,"prototype only supports confined Linux x86_64 test release")',
@@ -426,6 +441,8 @@ try:
     rejects("reject-invalid-version",[bp,"-c","import setup_ts; setup_ts.build('2.0rc1')"],"stable two- or three-component")
     rejects("reject-missing-output",[bp,"-c","import setup_ts; setup_ts.build('999.0.1')"],"set NNI_LOCKED_OUTPUT")
     rejects("reject-unsupported-platform",[bp,"-c","from unittest.mock import patch; from modernization.environment.locked_packaging import launch; p=patch('platform.machine',return_value='aarch64'); p.start(); launch('999.0.1')"],"Linux x86_64 only")
+    rejects("reject-unsealed-stage",[bp,"-c","from modernization.environment.locked_packaging import require_stage; require_stage('999.0.1')"],"locked stage receipt missing")
+    command("release-version-normalization",[bp,"-c","from modernization.environment.locked_packaging import release_version; assert release_version('2.0')=='2.0.0'; assert release_version('999.0.1')=='999.0.1'"],checkout,env,seconds=30)
     need(not (checkout/"nni_node").exists(),"negative test staged files")
     output=SCRATCH/"cold-release"
     rc,_=command("default-build-ts",[bp,"setup.py","build_ts"],checkout,dict(env,NNI_RELEASE=TEST_VERSION,NNI_LOCKED_OUTPUT=str(output)),
@@ -463,7 +480,7 @@ try:
     finally:
         main.write_bytes(original)
     command("verify-restored-stage",[bp,"-c","from modernization.environment.locked_packaging import require_stage; print(require_stage('999.0.1'))"],checkout,env,seconds=90)
-    RESULT["stages"]["default-release-and-policy"]={"status":"PASS","version":TEST_VERSION,"negative_checks":8,
+    RESULT["stages"]["default-release-and-policy"]={"status":"PASS","version":TEST_VERSION,"negative_checks":9,
          "default_build_ts":True,"fresh_candidate_audits":6,"no_legacy_automatic_fallback":True}
     out=runner/"wheel-out"
     out.mkdir()
