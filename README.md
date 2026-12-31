@@ -8,7 +8,7 @@
 [![Issues](https://img.shields.io/github/issues-raw/Microsoft/nni.svg)](https://github.com/Microsoft/nni/issues?q=is%3Aissue+is%3Aopen)
 [![Bugs](https://img.shields.io/github/issues/Microsoft/nni/bug.svg)](https://github.com/Microsoft/nni/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
 [![Pull Requests](https://img.shields.io/github/issues-pr-raw/Microsoft/nni.svg)](https://github.com/Microsoft/nni/pulls?q=is%3Apr+is%3Aopen)
-[![Version](https://img.shields.io/github/release/Microsoft/nni.svg)](https://github.com/Microsoft/nni/releases)
+[![Fork release](https://img.shields.io/github/v/release/2103simon/nni)](https://github.com/2103simon/nni/releases/tag/v4.0.0)
 [![Documentation Status](https://readthedocs.org/projects/nni/badge/?version=stable)](https://nni.readthedocs.io/en/stable/?badge=stable)
 [![](https://img.shields.io/github/contributors-anon/microsoft/nni)](https://github.com/microsoft/nni/graphs/contributors)
 
@@ -27,21 +27,26 @@ NNI automates feature engineering, neural architecture search, hyperparameter tu
 * **Newly upgraded documentation**: [Doc upgraded](https://nni.readthedocs.io/en/stable)
 
 
-## Modernization branch — verified core NNI
+## NNI 4.0.0 — independent modernized fork
 
-Core modernization is merged. The approved initial support scope is ordinary
-CPython **3.11–3.15**, Linux x86_64 and local CPU hyperparameter optimization.
+**[Download NNI 4.0.0](https://github.com/2103simon/nni/releases/tag/v4.0.0)** — published 2026-12-31. This is an independent fork, not an official Microsoft NNI release. The approved initial support scope is ordinary
+CPython **3.11–3.15**, Ubuntu 24.04 Linux x86_64 and local CPU hyperparameter optimization.
 GridSearch, Random and TPE have passed installed-wheel lifecycle tests on all
 five Python versions. The manager/WebUI, CLI and experiment API remain intact.
 
-- [Build and run the modernized fork](modernization/QUICKSTART.md)
+- [Install the public release and run a first experiment](modernization/QUICKSTART.md)
+- [Publication and public installation evidence](modernization/PUBLICATION-4.0.0.md)
 - [Verified support matrix and limitations](modernization/SUPPORT.md)
 - [Modernization roadmap](ROADMAP.md)
 - [Release-readiness checklist](modernization/RELEASE-READINESS.md)
 
-No modernized public release has been authorized. Qualification version
-`999.0.0` is a test build, not a release. Installing `nni` from PyPI installs
-the published upstream distribution, not this integration branch.
+Download the ZIP for your Python minor version, verify the outer and inner
+SHA256 checksums, and install the included wheel in a new virtual environment.
+The public installation test passed on CPython 3.12.3 with six successful
+GridSearch trials. There is no fork PyPI publication: `pip install nni`
+without a local wheel does not select this release. Historical `999.0.0`
+qualification artifacts are not release distributions. Report fork-specific
+issues at [this repository](https://github.com/2103simon/nni/issues).
 
 ## Installation — historical upstream release
 

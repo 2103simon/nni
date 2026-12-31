@@ -6,16 +6,13 @@ Read [AGENTS.md](AGENTS.md) before contributing. Detailed findings and task evid
 
 ## Current delivery checkpoint — 2026-12-31
 
-**Core modernization complete and merged.** PRs #26–#30 merged into modernization/python-compatibility; core closeout commit `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. [PR #30](https://github.com/2103simon/nni/pull/30) records explicit support-policy approval and matching 22 changed-file blob identities. [Core CI](https://github.com/2103simon/nni/actions/runs/52968173786), [manager and wheel CI](https://github.com/2103simon/nni/actions/runs/52968173771), and [real API CI](https://github.com/2103simon/nni/actions/runs/52968173809): 11/11 jobs, 1,605 core test executions, 245 manager suite executions, 36 zero-finding JS audit scopes, five installed-wheel lifecycle results and 38 real Kubernetes API checks. These are historical receipts, not an unrestricted release or supply-chain clearance.
+**Core modernization complete and merged; NNI 4.0.0 published and public installation accepted.** PRs #26–#30 merged into modernization/python-compatibility; core closeout commit `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. [PR #30](https://github.com/2103simon/nni/pull/30) records explicit support-policy approval and matching 22 changed-file blob identities. [Core CI](https://github.com/2103simon/nni/actions/runs/52968173786), [manager and wheel CI](https://github.com/2103simon/nni/actions/runs/52968173771), and [real API CI](https://github.com/2103simon/nni/actions/runs/52968173809): 11/11 jobs, 1,605 core test executions, 245 manager suite executions, 36 zero-finding JS audit scopes, five installed-wheel lifecycle results and 38 real Kubernetes API checks. These are historical receipts, not an unrestricted release or supply-chain clearance.
 
 The [approved support policy](modernization/SUPPORT.md) is ordinary CPython
 3.11–3.15 on Linux x86_64, initially local CPU HPO. [Quickstart](modernization/QUICKSTART.md).
-Next: [release readiness](modernization/RELEASE-READINESS.md), Python dependency
-advisory review, actual release artifact/provenance checks and separate release
-decisions. [Residual live-service qualification](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641)
+[Release readiness](modernization/RELEASE-READINESS.md), scoped Python advisory review, actual release artifact/provenance checks and the separate maintainer publication decision are complete for 4.0.0. [Published release](https://github.com/2103simon/nni/releases/tag/v4.0.0) and [public installation evidence](modernization/PUBLICATION-4.0.0.md). [Residual live-service qualification](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641)
 remains open for applicable deployments; optional WP06 remains deferred.
-No master merge, publication or security waiver. Historical evidence below
-is retained, and partial task checkboxes are not silently closed.
+Master fast-forward and the immutable release tag were verified at c528c550094bcb78e1d41918c386bf2cce53ae9b. No PyPI publication, security waiver or scope expansion. Historical evidence below is retained, and partial task checkboxes are not silently closed.
 
 ## Mission and initial scope
 
@@ -34,11 +31,11 @@ Approved core matrix: ordinary CPython 3.11–3.15, Ubuntu 24.04 x86_64. Other p
 | ID | Work package | State | Depends on | Exit gate |
 | --- | --- | --- | --- | --- |
 | WP00 | [Deep audit and baseline](modernization/WP00-audit.md) | IN PROGRESS | — | Reproducible baseline and prioritized file-level findings |
-| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | VERIFIED — core packaging; Python advisory review open | WP00 | Clean wheel/install/import on target environments |
+| WP01 | [Packaging and dependencies](modernization/WP01-packaging.md) | VERIFIED — core packaging and scoped release advisory review | WP00 | Clean wheel/install/import on target environments |
 | WP02 | [Core experiment lifecycle](modernization/WP02-core-runtime.md) | VERIFIED — installed local CPU scope | WP01; manager build from WP04 | Local CPU experiments pass end to end |
 | WP03 | [HPO algorithms](modernization/WP03-hpo.md) | VERIFIED — prioritized algorithm scope | WP02 | Prioritized tuners verified with behavioral tests |
 | WP04 | [Manager and WebUI](modernization/WP04-manager-webui.md) | VERIFIED — manager/WebUI and API scope; residual live follow-up | WP00; coordinate WP01/WP02 | Reproducible manager build and UI/API regression checks |
-| WP05 | [CI, releases and maintenance](modernization/WP05-ci-maintenance.md) | VERIFIED — core CI/matrix; release readiness open | starts alongside WP00; release gate depends on WP01–04 | CI matrix and documented support/release process |
+| WP05 | [CI, releases and maintenance](modernization/WP05-ci-maintenance.md) | VERIFIED — core CI/matrix and 4.0.0 release | starts alongside WP00; release gate depends on WP01–04 | CI matrix and documented support/release process |
 | WP06 | [Deferred and optional features](modernization/WP06-optional-features.md) | DEFERRED | Core milestone | Individually approved and tested optional integrations |
 
 WP04's minimal manager build is required before WP02 end-to-end testing; full UI validation follows. WP05 starts early so failures and fixes are reproducible.
@@ -55,7 +52,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 - [x] M3: Run Random and TPE local CPU experiments end to end, including metrics, stop and cleanup.
 - [x] M4: Validate core tuners and manager/WebUI behavior across the approved Linux/interpreter scope (broader UI/platform checks remain deferred).
 - [x] M5a: Approve verified core compatibility matrix and document release procedure (PR #30).
-- [ ] M5b: Complete applicable release gates and obtain separate publication approval; see [release readiness](modernization/RELEASE-READINESS.md).
+- [x] M5b: Complete applicable local CPU release gates and obtain separate publication approval; see [release readiness](modernization/RELEASE-READINESS.md).
+- [x] M5c: Publish v4.0.0 and verify anonymous public installation and local CPU experiment; see [publication evidence](modernization/PUBLICATION-4.0.0.md).
 
 ## Initial decisions and questions
 
@@ -65,8 +63,8 @@ See [build infrastructure plan](modernization/build/README.md) for B00–B09, ea
 | D002 | Separate modernization branch; no master changes without approval | Adopted |
 | D003 | Linux CPU first, Python 3.11–3.15 matrix | Approved and qualified in PR #30 |
 | D004 | Minimum supported Python after modernization; legacy Python retention | Approved >=3.11,<3.16; older versions outside policy |
-| D005 | Exact packaging backend, Node LTS, dependency bounds | PEP 517 and signed Node 24.24.0 accepted; Python advisory review remains open |
-| D006 | Optional extras, release naming and distribution strategy | Open; maintainer approval required |
+| D005 | Exact packaging backend, Node LTS, dependency bounds | PEP 517 and signed Node 24.24.0 accepted; scoped Python advisory review accepted in PRs #31–#32 |
+| D006 | Optional extras, release naming and distribution strategy | v4.0.0 GitHub Releases only; optional extras deferred, future scope changes require approval |
 | D007 | Poetry-managed per-interpreter local environments; keep NNI packaging independent | Adopted for local audit; [environment guide](modernization/environment/README.md) |
 
 ## Handoff log
@@ -855,3 +853,8 @@ PR #27 merged (8fc5796b4115bf72012b99c3ac8fcdf1f2028737); PR #28 accepted local 
 ## 2026-12-31 — documentation/security merged, unpublished release candidate
 
 PR #31 merged at `23995a5ad57a3b48f0e3d11e174d593553ee729e`: 11/11 CI jobs, 15 clean current Python audit scopes, five installed-wheel lifecycle results. Core modernization remains complete. Next: [provisional release candidate](modernization/RELEASE-NOTES.md), fresh actual version build and independent artifact verification. No scope expansion, tag, publication or master integration approved. [Release gates](modernization/RELEASE-READINESS.md).
+
+
+## 2026-12-31 — 4.0.0 public release and installation accepted
+
+PR #32 merged at c528c550094bcb78e1d41918c386bf2cce53ae9b, 12/12 CI jobs, actual five release wheels and independent verification. Maintainer publication driver passed master/tag, seven assets, readback and publication. Anonymous public installation passed on CPython 3.12.3 / Ubuntu 24.04.4 LTS x86_64, six successful GridSearch trials with x=2 / metric 0 and manager shutdown. [Publication evidence](modernization/PUBLICATION-4.0.0.md). M5b/M5c complete for local CPU scope only. No PyPI, security waiver, broader platform or live-service qualification. Keep historical records and outstanding obligations intact.

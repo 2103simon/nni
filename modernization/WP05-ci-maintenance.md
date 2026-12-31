@@ -6,7 +6,7 @@
 
 ## Current scope disposition — 2026-12-31
 
-Core CI, installed wheel matrix, artifact retention and support policy verified. Python advisory review and actual release approval remain open.
+Core CI, installed wheel matrix, artifact retention and support policy verified. PRs #31–#32 completed the scoped advisory and actual release artifact gates; v4.0.0 published on GitHub Releases and anonymous public installation passed. See [publication evidence](PUBLICATION-4.0.0.md). Broader obligations and future maintenance remain tracked.
 
 PRs #26–#30 merged at core closeout `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. See [approved support](SUPPORT.md), [PR #30 acceptance](https://github.com/2103simon/nni/pull/30) and [release readiness](RELEASE-READINESS.md). Historical task checklists remain evidence; unchecked broader items are not claimed complete.
 
@@ -41,7 +41,7 @@ See [audit report](audit/2026-12-02-static-review.md). No CI workflow added/enab
 - [ ] WP05-03: Add wheel install, pip check, focused unit tests and end-to-end smoke tests; publish sanitized failure diagnostics and artifacts. Do not mask failures.
 - [ ] WP05-04: Add manager build/test and UI checks; reuse existing tests; separate platform-specific jobs and cache with lockfile/interpreter keys.
 - [ ] WP05-05: Expand Windows/macOS and architecture coverage based on feasibility; record unsupported combinations. Consider development interpreter/free-threaded exploratory jobs separately.
-- [ ] WP05-06: Define release gates, versioning, package naming and distribution only with maintainer approval; prepare reproducible release notes and support matrix.
+- [x] WP05-06: Define release gates, versioning, package naming and distribution only with maintainer approval; prepare reproducible release notes and support matrix.
 - [ ] WP05-07: Document contributor workflow, security/dependency review and compatibility maintenance cadence; track future Python release readiness and deprecations.
 
 ## Exit criteria
@@ -58,7 +58,7 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 
 ## Handoff
 
-Next action: [B01 regression CI](build/B01.md) verified and merged; expand incrementally with B09.
+Current handoff: 4.0.0 publication and independent public installation accepted; see [publication evidence](PUBLICATION-4.0.0.md). Keep remaining maintenance and broader qualification tasks separate. Actions are disabled by the maintainer; review workflow safety and obtain approval before re-enabling.
 
 ## 2026-12-31 consolidated B09 candidate
 

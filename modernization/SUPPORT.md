@@ -1,7 +1,7 @@
 # Modern NNI — support and release qualification
 
 **Approved core support policy — 2026-12-31.** Core modernization is merged.
-This is the verified integration-branch scope, not a released distribution.
+The approved scope applies to the [published NNI 4.0.0 fork release](https://github.com/2103simon/nni/releases/tag/v4.0.0).
 Historical upstream documentation and packages do not establish support for this fork.
 
 | Platform / interpreter | Actual tested version | Qualification |
@@ -22,7 +22,7 @@ a whole-wheel ABI guarantee.
 
 PRs #26–#30 merged into modernization/python-compatibility; core closeout commit `35ff9f0b2c94458992df1f0979b4faee0c3554d6`. [PR #30](https://github.com/2103simon/nni/pull/30) records explicit support-policy approval and matching 22 changed-file blob identities. [Core CI](https://github.com/2103simon/nni/actions/runs/52968173786), [manager and wheel CI](https://github.com/2103simon/nni/actions/runs/52968173771), and [real API CI](https://github.com/2103simon/nni/actions/runs/52968173809): 11/11 jobs, 1,605 core test executions, 245 manager suite executions, 36 zero-finding JS audit scopes, five installed-wheel lifecycle results and 38 real Kubernetes API checks. These are historical receipts, not an unrestricted release or supply-chain clearance.
 
-See [qualification quickstart](QUICKSTART.md) and [release readiness](RELEASE-READINESS.md).
+[PR #32](https://github.com/2103simon/nni/pull/32) qualified actual 4.0.0 release bytes on all five interpreter lanes. The subsequent anonymous public installation test passed on ordinary CPython 3.12.3, Ubuntu 24.04.4 LTS x86_64/glibc 2.39. See [public quickstart](QUICKSTART.md), [release readiness](RELEASE-READINESS.md) and [publication evidence](PUBLICATION-4.0.0.md).
 
 ## Qualified functionality and limits
 
@@ -42,6 +42,8 @@ See [qualification quickstart](QUICKSTART.md) and [release readiness](RELEASE-RE
 
 ## Build and installation
 
+Install the public release with the [quickstart](QUICKSTART.md); no build or GitHub login is needed. The following is the historical development qualification build, not the public installation procedure.
+
 Use a clean disposable Git checkout and the approved [locked toolchain](environment/LOCKED-TOOLCHAIN.md).
 Prepare a Python virtual environment with dependencies/setup.txt, then use
 NNI_RELEASE=999.0.1 and a fresh absolute NNI_LOCKED_OUTPUT outside the checkout
@@ -58,7 +60,9 @@ are recorded, not a fully hash-locked Python supply chain or bitwise
 reproducible wheel. Required tests cannot fail silently. CI logs remain
 downloadable via Actions. Artifacts are test builds, not PyPI publications.
 
-## Release gate (no release authorized)
+## Release gates for future releases
+
+4.0.0 has passed the applicable local CPU gates and is published on GitHub Releases only. The following gates remain mandatory for future releases or scope changes.
 
 1. Core support policy and qualification matrix approved and merged (PR #30).
    Review changed inputs and rerun affected gates for actual release bytes.
