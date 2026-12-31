@@ -6,79 +6,54 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
 repo=$(git rev-parse --show-toplevel)
 work="$repo/ts/nni_manager"
-node_root="$repo/toolchain/modernization/node-v24.23.0-linux-x64"
+pipeline="${NNI_LOCKED_PIPELINE_OUTPUT:?}"
+node_root="$pipeline/work/node-minimal"
 node="$node_root/bin/node"
-npm="$node_root/lib/node_modules/npm/bin/npm-cli.js"
 python="${NNI_FINAL_PYTHON:?}"
 out="${NNI_FINAL_OUTPUT:?}"
-[[ "$out" == "$RUNNER_TEMP/"* && "$python" == "$RUNNER_TEMP/"* ]]
+[[ "$out" == "$RUNNER_TEMP/"* && "$python" == "$RUNNER_TEMP/"* && "$pipeline" == "$RUNNER_TEMP/"* ]]
 [[ ! -e "$out" && ! -L "$out" ]]
 mkdir "$out"
 test -x "$python"
-test "$("$node" --version)" = v24.23.0
-test "$("$node" "$npm" --version)" = 11.21.3
-export PATH="$node_root/bin:$(dirname "$python"):/usr/bin:/bin"
+test "$( "$node" --version )" = v24.23.0
+test ! -e "$node_root/lib/node_modules/npm"
+"$python" -I -B - "$pipeline/evidence/summary.json" <<'PY'
+import json,sys
+from pathlib import Path
+s=json.loads(Path(sys.argv[1]).read_text())
+assert s["status"]=="PASS" and not s["errors"]
+for label in ("minimal-node","independent-bootstrap","direct-arborist-audit","cold-cache","locked-build-ts","locked-release"):
+    assert s["stages"][label]["status"]=="PASS",label
+assert s["stages"]["locked-build-ts"]["stage_verified"]
+assert s["stages"]["locked-build-ts"]["native_builds"]==4
+assert s["stages"]["direct-arborist-audit"]["zero_candidate_scopes"]==6
+print("LOCKED_PIPELINE_CI_INPUTS PASS")
+PY
+mkdir "$out/bin"
+for x in npm npx; do
+    printf '#!/bin/sh\nprintf "FULL_NPM_CLI_FORBIDDEN_IN_CI\\n" >&2\nexit 99\n' > "$out/bin/$x"
+    chmod 700 "$out/bin/$x"
+done
+export PATH="$out/bin:$node_root/bin:$(dirname "$python"):/usr/bin:/bin"
 export PYTHONPATH="$repo" PYTHONDONTWRITEBYTECODE=1
-export npm_config_registry=https://registry.npmjs.org/ npm_config_cache="$out/npm-cache"
-touch "$out/user.npmrc" "$out/global.npmrc"
-export npm_config_userconfig="$out/user.npmrc" npm_config_globalconfig="$out/global.npmrc"
-export npm_config_fund=false npm_config_update_notifier=false
-export npm_config_strict_peer_deps=true npm_config_legacy_peer_deps=false npm_config_force=false
-export npm_config_ignore_scripts=true
 cd "$work"
-test ! -e node_modules
-test ! -e dist
-git rev-parse HEAD
-sha256sum package.json package-lock.json
-# All remote package retrieval is script-disabled; native execution is separate.
-"$node" "$npm" ci --ignore-scripts --no-audit --no-fund --strict-peer-deps
-"$node" "$npm" ls --all --json > "$out/full-graph.json"
-# Confirm exact lock identities and allowable install hooks before executing any.
+test -f dist/main.js
+test -f "$repo/nni_node/main.js"
 "$node" - <<'JS'
 const assert=require('node:assert/strict');
-const lock=require('./package-lock.json');
-const hooks=Object.entries(lock.packages).filter(([,v])=>v.hasInstallScript).map(([k,v])=>[k,v.version]);
-assert.deepEqual(hooks,[['node_modules/cpu-features','0.0.4'],['node_modules/ssh2','1.11.0']]);
-assert.equal(require('./node_modules/cpu-features/package.json').scripts.install,'node buildcheck.js > buildcheck.gypi && node-gyp rebuild');
-assert.equal(require('./node_modules/ssh2/package.json').scripts.install,'node install.js');
-assert.ok(!require('node:fs').existsSync('node_modules/fsevents'));
 const fs=require('node:fs');
-for (const [loc,v] of Object.entries(lock.packages)) {
-  if (!loc) continue;
-  const installed=JSON.parse(fs.readFileSync(loc+'/package.json','utf8'));
-  assert.equal(installed.version,v.version,loc);
+const lock=require('./package-lock.json');
+let full=0,prod=0;
+for(const [loc,pkg] of Object.entries(lock.packages)){
+  if(!loc)continue;
+  assert.equal(JSON.parse(fs.readFileSync(loc+'/package.json')).version,pkg.version);
+  full++;
+  const target='../../nni_node/'+loc+'/package.json';
+  if(pkg.dev)assert.ok(!fs.existsSync(target),loc);
+  else {assert.equal(JSON.parse(fs.readFileSync(target)).version,pkg.version,loc);prod++;}
 }
+assert.equal(full,527);assert.equal(prod,193);
 JS
-cat > "$out/native-shell" <<'SH'
-#!/bin/bash
-set -euo pipefail
-fail() { printf "Native lifecycle guard rejected: %s\n" "$1" >&2; exit 99; }
-[[ "$#" == 2 && "$1" == -c && "${npm_lifecycle_event:-}" == install ]] || fail invocation
-case "$PWD" in
-  "$NNI_NATIVE_WORK/node_modules/cpu-features") [[ "$2" == 'node buildcheck.js > buildcheck.gypi && node-gyp rebuild' ]] || fail cpu-features-command;;
-  "$NNI_NATIVE_WORK/node_modules/ssh2") [[ "$2" == 'node install.js' ]] || fail ssh2-command;;
-  *) fail lifecycle-directory;;
-esac
-bundled="$NNI_NATIVE_NODE_ROOT/lib/node_modules/npm/node_modules"
-shim="$bundled/@npmcli/run-script/lib/node-gyp-bin/node-gyp"
-gyp="$bundled/node-gyp/bin/node-gyp.js"
-test -x "$shim" && test -f "$gyp" || fail missing-bundled-toolchain
-printf "Native lifecycle %s: npm-provided node=%s node-gyp=%s config=%s\n" "${PWD##*/}" "$(command -v node || true)" "$(command -v node-gyp || true)" "${npm_config_node_gyp:-unset}"
-[[ -n "${npm_config_node_gyp:-}" ]] || fail missing-npm-node-gyp
-[[ "$(realpath -e "$npm_config_node_gyp")" == "$(realpath -e "$gyp")" ]] || fail npm-node-gyp-identity
-# npm prepends project .bin directories to PATH. Select only the verified bundled
-# shim, pinned Node and system build tools for the two authorized commands.
-export PATH="$(dirname "$shim"):$NNI_NATIVE_NODE_ROOT/bin:/usr/bin:/bin"
-[[ "$(realpath -e "$(command -v node)")" == "$(realpath -e "$NNI_NATIVE_NODE")" ]] || fail node-identity
-[[ "$(realpath -e "$(command -v node-gyp)")" == "$(realpath -e "$shim")" ]] || fail bundled-shim-identity
-printf "Native lifecycle %s: verified bundled Node and node-gyp\n" "${PWD##*/}"
-export npm_package_config_node_gyp_nodedir="$NNI_NATIVE_NODE_ROOT"
-export npm_package_config_node_gyp_python=/usr/bin/python3
-printf '%s\t%s\n' "${PWD##*/}" "$2" >> "$NNI_NATIVE_LOG"
-exec /bin/sh "$@"
-SH
-chmod 700 "$out/native-shell"
-
 # Only loopback is available; namespace creation is privileged, test code is not.
 # The explicit environment contains no GitHub credentials or inherited secrets.
 isolated() {
@@ -108,34 +83,8 @@ isolated() {
       ' bash "$(id -u)" "$(id -g)" "$fixture" \
       "HOME=$h" "TMPDIR=$t" "PATH=$PATH" "LANG=C.UTF-8" "LC_ALL=C.UTF-8" \
       "PYTHONPATH=$repo" PYTHONDONTWRITEBYTECODE=1 "NNI_TEST_HOME=$h" "NNI_TEST_PYTHON=$python" \
-      "NNI_NATIVE_WORK=$PWD" "NNI_NATIVE_NODE=$node" "NNI_NATIVE_NODE_ROOT=$node_root" "NNI_NATIVE_LOG=$out/$label-lifecycle.tsv" \
-      "npm_config_cache=$out/npm-cache" "npm_config_userconfig=$out/user.npmrc" "npm_config_globalconfig=$out/global.npmrc" \
-      npm_config_offline=true npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false \
-      "npm_package_config_node_gyp_nodedir=$node_root" npm_package_config_node_gyp_python=/usr/bin/python3 \
       CI_CHECK_FAIL=ssh2 "$@"
 }
-rebuild() {
-    local label=$1
-    isolated "$label" 900 "$node" "$npm" rebuild cpu-features ssh2 --offline --foreground-scripts \
-      --ignore-scripts=false --no-audit --no-fund --script-shell="$out/native-shell"
-    test "$(wc -l < "$out/$label-lifecycle.tsv")" = 2
-    test "$(cut -f1 "$out/$label-lifecycle.tsv" | sort | tr '\n' ' ')" = 'cpu-features ssh2 '
-    isolated "$label-load" 60 "$node" -e '
-      const assert=require("node:assert/strict");
-      assert.ok(require("cpu-features")());
-      require("ssh2");
-      for (const p of ["cpu-features/build/Release/cpufeatures.node","ssh2/lib/protocol/crypto/build/Release/sshcrypto.node"]) {
-        const f=require.resolve(p.replace(/^(cpu-features|ssh2)\//,"./node_modules/$1/"));
-        require(f);
-        assert.ok(require.cache[f]);
-      }
-    '
-}
-echo "STAGE full-native"
-rebuild full-native
-"$node" "$npm" ls --all --json > "$out/full-graph-after-native.json"
-echo "STAGE manager-build"
-isolated build 420 "$node" node_modules/typescript/bin/tsc --project tsconfig.json --noEmitOnError --incremental false --pretty false
 rc=0
 echo "STAGE lint-launcher-durable"
 isolated lint 300 "$node" node_modules/eslint/bin/eslint.js . --ext .ts --max-warnings=0 || rc=1
@@ -190,27 +139,10 @@ while IFS= read -r -d '' file; do
        grep -Eq '[1-9][0-9]* (pending|failing)' <<< "$plain"; then rc=1; fi
 done < <(find test -type f -name '*.test.ts' -print0 | sort -z)
 
-# Clean, distinct production-only install, with no inherited dev modules.
-prod="$out/production"
-mkdir "$prod"
-cp package.json package-lock.json "$prod/"
-cd "$prod"
-"$node" "$npm" ci --omit=dev --ignore-scripts --no-audit --no-fund --strict-peer-deps
-echo "STAGE production-native"
-rebuild production-native
-"$node" "$npm" ls --all --omit=dev --json > "$out/production-graph.json"
-# Staging for actual Python/HPO tests, not an installed wheel or WebUI build.
-cp -a "$work/dist/." "$prod/"
-cp -a "$work/config" "$prod/config"
-cp "$node" "$prod/node"
-test ! -e "$repo/nni_node"
-mkdir "$repo/nni_node"
-printf '"""Source CI manager stage, not a wheel."""\n' > "$repo/nni_node/__init__.py"
-for path in "$prod"/*; do ln -s "$path" "$repo/nni_node/${path##*/}"; done
 cd "$repo"
 echo "STAGE real-hpo"
 isolated real-hpo 300 "$python" "$work/test/integration/httpMigration/hpo-smoke.py" "$out/hpo" || rc=1
 git diff --exit-code
 printf 'Manager suite files executed: %s\n' "$index"
-echo "D.6e installed wheel, WebUI and live provider/cluster/storage applicability are not claimed."
+echo "Source CI and prior separately accepted wheel/browser scope; live provider/cluster/storage applicability remains open."
 exit "$rc"

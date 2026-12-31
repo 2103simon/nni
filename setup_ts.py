@@ -97,6 +97,9 @@ def build(release):
     otherwise this is a release build and copies files instead.
     On Windows it always copies files because creating symlink requires extra privilege.
     """
+    if os.environ.get('NNI_LOCKED_RELEASE') == '1':
+        from modernization.environment.locked_release import build as locked_build
+        return locked_build(release)
     if release or not os.environ.get('GLOBAL_TOOLCHAIN'):
         download_toolchain()
     prepare_nni_node()

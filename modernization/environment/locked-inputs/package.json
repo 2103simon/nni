@@ -1,0 +1,14 @@
+{
+  "name": "nni-locked-installer-feasibility",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@npmcli/arborist": "10.0.5"
+  },
+  "overrides": {
+    "minimatch": "11.0.31",
+    "tar": "8.2.3",
+    "glob": "15.0.20",
+    "path-scurry": "4.1.8"
+  }
+}
