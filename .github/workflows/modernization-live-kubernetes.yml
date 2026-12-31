@@ -1,0 +1,152 @@
+name: Modernization live Kubernetes qualification
+
+on:
+  pull_request:
+    branches:
+      - modernization/python-compatibility
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kubernetes:
+    name: Disposable Kubernetes API qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare isolated Python and system sandbox prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap python3-venv apparmor-profiles apparmor-utils
+      - name: Qualify rootless Bubblewrap on the hosted Ubuntu runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = Linux
+          test "$GITHUB_ACTIONS" = true
+          test "$(id -u)" -ne 0
+          profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          before=$(cat "$restriction")
+          echo "AppArmor user namespace restriction: $before"
+          host_net=$(readlink /proc/self/ns/net)
+          host_user=$(readlink /proc/self/ns/user)
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/nni-bwrap-probe.XXXXXX")
+          /usr/bin/bwrap --version
+          flags=(--unshare-all --die-with-parent --new-session --clearenv --ro-bind /usr /usr)
+          for q in /bin /lib /lib64 /sbin; do
+            if [[ -L "$q" ]]; then
+              flags+=(--symlink "$(readlink "$q")" "$q")
+            elif [[ -d "$q" ]]; then
+              flags+=(--ro-bind "$q" "$q")
+            fi
+          done
+          flags+=(--proc /proc --dev /dev --tmpfs /tmp --dir /home --dir /home/runner
+                  --chdir /tmp --setenv HOME /home/runner --setenv PATH /usr/bin:/bin
+                  --setenv LANG C.UTF-8)
+          probe() {
+            /usr/bin/timeout 30s /usr/bin/bwrap "${flags[@]}" /usr/bin/python3 -I -B -c '
+          import os, socket, sys
+          assert os.getuid() != 0, "unexpected root execution"
+          assert os.readlink("/proc/self/ns/net") != sys.argv[1], "host network namespace"
+          assert os.readlink("/proc/self/ns/user") != sys.argv[2], "host user namespace"
+          assert {name for _, name in socket.if_nameindex()} == {"lo"}, "unexpected network interfaces"
+          with socket.socket() as listener:
+              listener.bind(("127.0.0.1", 0))
+              listener.listen(1)
+              with socket.create_connection(listener.getsockname(), timeout=2) as client:
+                  with listener.accept()[0] as peer:
+                      client.sendall(b"ok")
+                      assert peer.recv(2) == b"ok"
+          print("ROOTLESS_BWRAP_NETWORK_ISOLATION PASS")
+          ' "$host_net" "$host_user" >"$probe_dir/stdout" 2>"$probe_dir/stderr"
+          }
+          if ! probe; then
+            cat "$probe_dir/stderr"
+            # Only the observed Ubuntu AppArmor compatibility failure is
+            # eligible for the distribution's restrictive bwrap profile.
+            # Do not change global sysctls, run the payload as root, or
+            # fall back to a shared network namespace.
+            test "$before" = 1
+            grep -Fxq 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted' "$probe_dir/stderr"
+            test -f "$profile"
+            dpkg-query -S "$profile" | grep -q '^apparmor-profiles:'
+            sha256sum "$profile"
+            sudo /usr/sbin/apparmor_parser -r -T "$profile"
+            if ! probe; then
+              cat "$probe_dir/stderr"
+              exit 1
+            fi
+          fi
+          cat "$probe_dir/stdout"
+          grep -Fxq 'ROOTLESS_BWRAP_NETWORK_ISOLATION PASS' "$probe_dir/stdout"
+          test "$(cat "$restriction")" = "$before"
+      - name: Independent bootstrap, direct audits, locked native and application build
+        run: |
+          /usr/bin/python3 -I -B modernization/environment/locked_pipeline.py \
+            --qualification --repo "$PWD" --output "$RUNNER_TEMP/nni-locked-pipeline"
+      - name: Acquire pinned cluster tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="$RUNNER_TEMP/nni-live-tools"
+          mkdir "$tools"
+          url=https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0
+          curl --proto '=https' --proto-redir '=https' --retry 4 -fsSL "$url/kind-linux-amd64" -o "$tools/kind"
+          curl --proto '=https' --proto-redir '=https' --retry 4 -fsSL "$url/kind-linux-amd64.sha256sum" -o "$tools/kind.sha256"
+          expected=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa
+          test "$(awk '{print $1}' "$tools/kind.sha256")" = "$expected"
+          printf '%s  %s\n' "$expected" "$tools/kind" | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 4 -fsSL https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl -o "$tools/kubectl"
+          curl --proto '=https' --proto-redir '=https' --retry 4 -fsSL https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl.sha256 -o "$tools/kubectl.sha256"
+          checksum=$(cat "$tools/kubectl.sha256")
+          [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$checksum" "$tools/kubectl" | sha256sum -c -
+          sha256sum "$tools/kind" "$tools/kubectl"
+          chmod 700 "$tools/kind" "$tools/kubectl"
+          "$tools/kind" version
+          "$tools/kubectl" version --client
+          docker version --format '{{.Server.Version}}'
+      - name: Real Kubernetes API and scoped transport lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I -B ts/nni_manager/test/integration/httpMigration/live-kubernetes.py \
+            "$PWD" "$RUNNER_TEMP/nni-live-tools" "$RUNNER_TEMP/nni-live-results"
+      - name: Report locked build failure receipts
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/nni-locked-pipeline/evidence"
+          if [[ -f "$root/summary.json" ]]; then
+            cat "$root/summary.json"
+            /usr/bin/python3 - "$root" <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          for c in json.loads((root/"summary.json").read_text())["commands"]:
+              if c["exit"]!=0:
+                  p=root/(c["label"]+".stderr")
+                  if p.is_file(): print(json.dumps({"command":c["label"],"stderr_tail":p.read_text(errors="replace")[-16000:]}))
+          PY
+          fi
+      - name: Independent cluster cleanup check
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/nni-live-tools"
+          if [[ -x "$tools/kind" ]]; then
+            if "$tools/kind" get clusters | grep -Fxq nni-m11; then
+              "$tools/kind" delete cluster --name nni-m11
+              echo "RECOVERY_CLEANUP_PERFORMED"
+              exit 1
+            fi
+            test -z "$(docker ps -aq --filter label=io.x-k8s.kind.cluster=nni-m11)"
+          fi
