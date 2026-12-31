@@ -35,6 +35,7 @@ For Ubuntu 24.04, Python 3.14, and a fresh absolute output directory:
     python3.14 -m venv nni-build-venv
     source nni-build-venv/bin/activate
     cd nni-modern
+    python -I -B modernization/environment/bootstrap_pip.py
     python -m pip install -r dependencies/setup.txt
     NNI_RELEASE=999.0.1 NNI_LOCKED_OUTPUT="$PWD/../nni-build-evidence" python setup.py build_ts
     NNI_RELEASE=999.0.1 python -m pip wheel --no-deps --wheel-dir ../nni-wheels .
@@ -42,6 +43,7 @@ For Ubuntu 24.04, Python 3.14, and a fresh absolute output directory:
     python3.14 -m venv ../nni-run-venv
     source ../nni-run-venv/bin/activate
     cd ..
+    python -I -B nni-modern/modernization/environment/bootstrap_pip.py
     python -m pip install nni-wheels/nni-999.0.1-py3-none-linux_x86_64.whl
     python -m pip check
     nnictl --help

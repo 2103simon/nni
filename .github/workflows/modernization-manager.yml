@@ -31,7 +31,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bubblewrap python3-venv apparmor-profiles apparmor-utils
           python -m venv "$RUNNER_TEMP/nni-manager-python"
-          "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0
+          "$RUNNER_TEMP/nni-manager-python/bin/python" -I -B modernization/environment/bootstrap_pip.py
+          "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0 setuptools==84.2.1
           "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip check
           "$RUNNER_TEMP/nni-manager-python/bin/python" -m pip freeze
       - name: Qualify rootless Bubblewrap on the hosted Ubuntu runner
@@ -105,6 +106,7 @@ jobs:
           mkdir "$root" "$root/inputs" "$root/home"
           python -m venv "$root/venv"
           p="$root/venv/bin/python"
+          "$p" -I -B modernization/environment/bootstrap_pip.py
           "$p" -m pip --isolated download --only-binary=:all: --no-deps -d "$root/inputs" \
             setuptools==84.2.1 wheel==0.48.0 packaging==26.4
           sha256sum "$root"/inputs/*
@@ -147,6 +149,8 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/nni-audit-tool"
           python -m venv "$root"
+          "$root/bin/python" -I -B modernization/environment/bootstrap_pip.py
+          "$root/bin/python" -m pip --isolated install --only-binary=:all: setuptools==84.2.1
           mkdir "$root/inputs"
           "$root/bin/python" -m pip --isolated download --only-binary=:all: --no-deps \
             --dest "$root/inputs" pip-audit==2.10.1

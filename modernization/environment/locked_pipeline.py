@@ -670,6 +670,7 @@ const fs=require('node:fs');
         need(not any((checkout/q).exists() for q in ("nni_node",".locked-production","ts/nni_manager/node_modules","ts/nni_manager/dist","ts/webui/node_modules","ts/webui/build")),"release source must be clean")
         buildvenv=runner/"build-python"
         command("release-build-venv",["/usr/bin/python3","-m","venv",buildvenv],runner,env,seconds=180)
+        command("release-build-pip-bootstrap",[buildvenv/"bin/python","-I","-B",checkout/"modernization/environment/bootstrap_pip.py"],runner,env,seconds=420)
         command("release-build-python-deps",[buildvenv/"bin/python","-m","pip","install","--only-binary=:all:","--no-deps",
              "setuptools==84.2.1","wheel==0.48.0","packaging==26.4","requests==2.34.2","certifi==2026.11.20",
              "charset-normalizer==3.5.3","idna==3.22","urllib3==2.8.1"],runner,env,seconds=300)

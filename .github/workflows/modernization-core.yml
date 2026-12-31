@@ -34,8 +34,9 @@ jobs:
       - name: Create isolated environment and install dependencies
         run: |
           python -m venv "$RUNNER_TEMP/nni-core"
+          "$RUNNER_TEMP/nni-core/bin/python" -I -B modernization/environment/bootstrap_pip.py
           echo "$RUNNER_TEMP/nni-core/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/nni-core/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0
+          "$RUNNER_TEMP/nni-core/bin/python" -m pip install -r dependencies/required.txt pytest==9.2.0 setuptools==84.2.1
 
       - name: Record environment and verify dependencies
         run: |

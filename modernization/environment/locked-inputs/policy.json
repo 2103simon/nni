@@ -7549,9 +7549,11 @@
   },
   "scope": "locked-linux-x86_64-packaging",
   "source_sha256": {
-    "dependencies/setup.txt": "8d6e9e61759b8c658e4c25ab9bc3c55e1f84308c03dac14d97ab482592da2a31",
+    "dependencies/required.txt": "f7cde7050427476a5a43b6ffc03edd9d1ffaa103411a2a7b95fe9e595e14168e",
+    "dependencies/setup.txt": "f54fac8291d1d3f3a241424a988c8a3a558d6e7997495a07c5255a060773704f",
+    "modernization/environment/bootstrap_pip.py": "cc884e73ae44454cd765039f09d68d70fa4b556c49a1ce4751ae675e4680baed",
     "modernization/environment/locked_packaging.py": "5d4bf154e4ddc22b8d108e82d5d6817e880dccad05703603165901506c9c8e34",
-    "modernization/environment/locked_pipeline.py": "1cf162d72b6f1b54b0e54452b194f4b03ac4871cc4cbf2efed10f67387ea56cd",
+    "modernization/environment/locked_pipeline.py": "055731ef22a433c24a097f52df878cb881a4b98326416fe23673f9d883e5542e",
     "modernization/environment/locked_release.py": "d99c40cfe20dd8e0d84ff59430adbacaefa420755e0c65e3701d4539f3bfaa63",
     "pyproject.toml": "f9c470bbc566034042fbdd88f35e5ccd314a5fa273f57ca388af39b5854c97e2",
     "setup.py": "13639526c7221c30b5b9d033ac4cac4be378c9fe11641e8820dbd6eed7be5b45",
