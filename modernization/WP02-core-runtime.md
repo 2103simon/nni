@@ -2,7 +2,7 @@
 
 [Roadmap](../ROADMAP.md) · [Agent instructions](../AGENTS.md)
 
-**Status:** OPEN | **Initialized:** 2026-12-02 | **Dependencies:** WP01; minimal WP04 manager build
+**Status:** IN PROGRESS | **Initialized:** 2026-12-02 | **Dependencies:** WP01; minimal WP04 manager build
 
 ## Objective and scope
 
@@ -77,3 +77,7 @@ Add dated entries with commit/PR, CI run, actual interpreter/platform/dependency
 ## Handoff
 
 Next action: PR #1 merged (37f0150); tested source-level import and regression scope resolved. PR #2 merged (e6eec33) after reported focused CLI and regression tests on both interpreters. Broader configuration, serialization, installed-wheel and manager testing remain pending.
+
+## 2026-12-31 consolidated local lifecycle candidate
+
+Build on accepted PR #27. One CI lane reuses the actual installed PEP 517 wheel on Python 3.11/3.14: Random and native TPE (past startup), exact parameter/metric exchange, actual trial failure/cancellation, stop/resume/view with persisted results, owned process/port closure. Dependency-light unit controls exercise trusted serialization and cleanup after failed startup/checkpoint; close experiment log handlers and register exit callback only after successful startup. Existing core/manager/live API tests unchanged. No optional framework, remote/provider or browser expansion; existing browser smoke retained as historical scope. New checks pending actual CI; no blanket WP02 closure before evidence.
