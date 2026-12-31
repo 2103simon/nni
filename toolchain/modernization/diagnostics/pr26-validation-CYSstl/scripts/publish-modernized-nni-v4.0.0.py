@@ -62,12 +62,14 @@ def check_remote():
          "master update is not fast-forward")
     return master
 
+def matching_releases():
+    pages = api("releases?per_page=100", "--paginate", "--slurp")
+    return [r for page in pages for r in page if r["tag_name"] == TAG]
+
 def absent_release():
     tags = api("git/matching-refs/tags/" + TAG)
     need(not any(t["ref"] == "refs/tags/" + TAG for t in tags), "release tag already exists; stop for review")
-    pages = api("releases?per_page=100", "--paginate", "--slurp")
-    need(not any(r["tag_name"] == TAG for page in pages for r in page),
-         "release or draft already exists; stop for review")
+    need(not matching_releases(), "release or draft already exists; stop for review")
 
 def legacy_state():
     data = api("actions/workflows?per_page=100")
@@ -260,7 +262,9 @@ Provenance receipts and tag are unsigned; Python inputs are not fully hash-locke
        "--draft", "--title", "NNI 4.0.0 — modernized fork", "--notes-file", str(notes),
        capture=False, timeout=1800)
     def release_snapshot(draft):
-        r = api("releases/tags/" + TAG)
+        found = matching_releases()
+        need(len(found) == 1, "release lookup differs")
+        r = found[0]
         need(r["tag_name"] == TAG and r["draft"] is draft and not r["prerelease"],
              "release state differs")
         actual = {a["name"]: a for a in r["assets"]}
