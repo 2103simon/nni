@@ -4,6 +4,12 @@ Living project index · initialized 2026-12-02 · integration branch: `moderniza
 
 Read [AGENTS.md](AGENTS.md) before contributing. Detailed findings and task evidence live in the linked work packages; this file is the high-level status and decision index. Update both when milestones or dependencies change.
 
+## Current delivery checkpoint — 2026-12-31
+
+[PR #26](https://github.com/2103simon/nni/pull/26) merged into the integration branch at `ccb51d138c699171a7887c64bd2c340109b9b166`. Critical HTTP chain remediation, manager/WebUI, signed Node 24.24.0, locked npm-CLI-free release pipeline, tested Linux wheel/HPO, Windows browser smoke and real Kubernetes API/local CONNECT accepted in defined scopes. All five final exact-head CI jobs passed. Residual live-service qualification is explicitly sequenced to the [tracked follow-up](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641), not waived; applicable release/deployment gates remain blocked. Historical records below are preserved.
+
+**Next consolidated delivery:** B05 / WP01 modern Python build backend, with actual PEP 517 wheel and installed-runtime CI using the existing manager stage; then WP02 local experiment lifecycle, WP03 built-in HPO algorithms, and B09/WP05 verified Python support/release matrix. Optional WP06 integrations remain deferred until core acceptance. Freeze each PR's scope and reuse exact accepted evidence; do not add speculative tasks or claim untested support. No release or master merge authorization.
+
 ## Mission and initial scope
 
 Restore modern Python support for NNI HPO while preserving its experiment API, existing dashboard, search-space behavior and useful built-in tuners. Start with local CPU experiments and a framework-independent objective. Existing NAS, compression, distributed services and legacy tuners remain in the codebase; their modernization is deferred, not silently removed.

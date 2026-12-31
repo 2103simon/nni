@@ -15,7 +15,7 @@ For a clean disposable Git checkout and a suitably prepared Python packaging
 environment (setuptools/wheel/requests), the default release command is:
 
     NNI_RELEASE=999.0.1 NNI_LOCKED_OUTPUT=/absolute/fresh/output python setup.py build_ts
-    NNI_RELEASE=999.0.1 python setup.py bdist_wheel
+    NNI_RELEASE=999.0.1 python -m pip wheel --no-deps .
 
 The first command launches the source-controlled pipeline and verifies the exact
 audited application trees and native/WebUI build in a rootless network-isolated
@@ -29,8 +29,11 @@ or a complete signed source/build attestation.
 
 Automatic TypeScript development builds and unsupported-platform release builds
 are intentionally rejected by this candidate, including GLOBAL_TOOLCHAIN legacy
-fallback. Python-only develop --skip-ts remains available; it is not a validated
-TypeScript development workflow. Existing low-level legacy helpers remain in
+fallback. Python-only source use via PYTHONPATH is the documented alternative.
+The legacy explicit develop --skip-ts command is retained, not newly qualified.
+PEP 517 metadata is available without staging; an actual wheel still requires
+the sealed stage. Source distributions and full editable installs are not
+qualified by this change. Existing low-level legacy helpers remain in
 source but are not reached by the supported build dispatch. Re-enable any
 unsupported build route only after separate compatibility and security review.
 Do not infer Windows/macOS/Linux arm64 or old glibc compatibility from this test.
@@ -40,3 +43,7 @@ The pipeline's application/cache/source pins remain exact. Use setup.py clean
 to remove generated staging and the local receipt; the external evidence/output
 directory is deliberately not deleted. No live Kubernetes/provider coverage,
 release publication or security waiver is implied.
+
+Python backend: root pyproject.toml declares the isolated setuptools backend
+and exact build-tool versions. Fetch those build inputs before any offline
+wheel build. No change to the Python minimum declaration or runtime requirements.

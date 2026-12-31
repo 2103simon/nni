@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Check metadata, stage protection and the actual PEP 517 wheel in existing CI."""
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import zipfile
+from email.parser import BytesParser
+
+from packaging.requirements import Requirement
+
+repo = Path(__file__).resolve().parents[2]
+mode, output = sys.argv[1:]
+out = Path(output).resolve()
+assert out.is_dir() and not out.is_relative_to(repo)
+assert Path.cwd() == repo
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+def normalized(rows):
+    return sorted(str(Requirement(row)) for row in rows)
+def metadata_expected():
+    import setuptools
+    from unittest.mock import patch
+    original = subprocess.check_output(
+        ["git", "show", "ccb51d138c699171a7887c64bd2c340109b9b166:setup.py"], cwd=repo)
+    seen = {}
+    sys.path.insert(0, str(repo))
+    with patch.object(setuptools, "setup", side_effect=lambda **kw: seen.update(kw)):
+        ns = {"__name__": "__main__", "__file__": str(repo / "setup.py")}
+        exec(compile(original, "original-setup.py", "exec"), ns)
+    return seen
+
+if mode == "metadata":
+    assert not (repo / "nni_node").exists(), "metadata check must precede staging"
+    original = metadata_expected()
+    for version, filename in (("999.dev0", "dev-metadata.json"), ("999.0.0", "release-metadata.json")):
+        report = json.loads((out / filename).read_text())
+        assert len(report["install"]) == 1
+        meta = report["install"][0]["metadata"]
+        assert meta["name"] == original["name"] and meta["version"] == version
+        assert meta["requires_python"] == original["python_requires"]
+        expected = list(original["install_requires"])
+        for extra, rows in original["extras_require"].items():
+            for row in rows:
+                req = Requirement(row)
+                marker = str(req.marker) if req.marker else None
+                req.marker = None
+                expected.append(str(req) + "; " + (f"({marker}) and " if marker else "") +
+                                f'extra == "{extra.lower()}"')
+        assert normalized(meta["requires_dist"]) == normalized(expected), "requirements/extras drift"
+    print("PEP517_METADATA PASS both versions, original requirements/extras/Python minimum")
+elif mode == "wheel":
+    files = list(out.glob("nni-*.whl"))
+    assert len(files) == 1 and files[0].name == "nni-999.0.0-py3-none-linux_x86_64.whl"
+    stage = repo / "nni_node"
+    lock = json.loads((repo / "ts/nni_manager/package-lock.json").read_text())
+    with zipfile.ZipFile(files[0]) as z:
+        names = z.namelist()
+        assert len(names) == len(set(names)) and z.testzip() is None
+        record, = [n for n in names if n.endswith(".dist-info/RECORD")]
+        rows = list(csv.reader(io.StringIO(z.read(record).decode())))
+        assert len(rows) == len(names) and {r[0] for r in rows} == set(names)
+        for name, h, size in rows:
+            if name == record:
+                assert not h and not size
+            else:
+                data = z.read(name)
+                assert h == "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+                assert int(size) == len(data)
+        meta = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/METADATA"))
+        assert meta["Version"] == "999.0.0"
+        tags = BytesParser().parsebytes(z.read("nni-999.0.0.dist-info/WHEEL"))
+        assert tags.get_all("Tag") == ["py3-none-linux_x86_64"]
+        assert b"nnictl = nni.tools.nnictl.nnictl:parse_args" in z.read("nni-999.0.0.dist-info/entry_points.txt")
+        production = 0
+        for loc, entry in lock["packages"].items():
+            if not loc:
+                continue
+            name = "nni_node/" + loc + "/package.json"
+            if entry.get("dev"):
+                assert name not in names
+            else:
+                assert json.loads(z.read(name))["version"] == entry["version"]
+                production += 1
+        assert production == 193
+        assets = [p for p in (stage / "static").rglob("*") if p.is_file()]
+        assert len(assets) == 84
+        for p in assets:
+            assert digest(z.read("nni_node/" + p.relative_to(stage).as_posix())) == digest(p.read_bytes())
+        assert digest(z.read("nni_node/node")) == "33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f"
+        assert not any(n.endswith("/npm/bin/npm-cli.js") or ".nni-locked-release-stage.json" in n for n in names)
+    print("PEP517_WHEEL PASS", json.dumps({"sha256":digest(files[0].read_bytes()),"members":len(names),"production":production,"assets":len(assets)}))
+else:
+    raise RuntimeError("unknown mode")
