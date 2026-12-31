@@ -2,7 +2,7 @@
 
 [Roadmap](../../ROADMAP.md) · [Agent instructions](../../AGENTS.md) · [WP01](../WP01-packaging.md) · [WP04](../WP04-manager-webui.md) · [WP05](../WP05-ci-maintenance.md)
 
-**Status:** IN PROGRESS (planning and baseline) | **Initialized:** 2026-12-02
+**Status:** IN PROGRESS (PR #26 merged; B05 next) | **Initialized:** 2026-12-02
 
 Maintainer agreed to split build work into manageable sub-packages after merging PR #5. Existing 47-case suite passed on CPython 3.11 and 3.14 as reported. No manager, UI or wheel build has yet run. Stable B IDs refine, not replace, WP01/WP04/WP05/WP02 tasks. Each B package can require multiple narrow PRs; numbering is not a PR-number promise. Do not mark parent tasks done from partial evidence.
 
@@ -17,13 +17,13 @@ Retain Setuptools, Poetry environment harness, bundled Node architecture, origin
 | B00 | [Build baseline and environment](B00.md) | VERIFIED | PR #5 merged |
 | B01 | [Python regression CI](B01.md) | VERIFIED | B00 |
 | B02 | [Verified Node.js toolchain](B02.md) | VERIFIED | B00 |
-| B03 | [Experiment manager and native SQLite](B03.md) | IN PROGRESS | B02 |
-| B04 | [WebUI build](B04.md) | OPEN | B02; B03 optional for standalone build, required for integrated UI |
-| B05 | [Python build backend](B05.md) | OPEN | B00; B01 recommended regression gate |
-| B06 | [Deterministic asset staging](B06.md) | OPEN | B03, B04, B05 |
-| B07 | [Wheel build and isolated installation](B07.md) | OPEN | B06 |
-| B08 | [End-to-end local HPO and dashboard](B08.md) | OPEN | B07 |
-| B09 | [Build CI and verified compatibility matrix](B09.md) | OPEN | B01, B07, B08 |
+| B03 | [Experiment manager and native SQLite](B03.md) | VERIFIED in accepted Linux scope | B02 |
+| B04 | [WebUI build](B04.md) | VERIFIED in accepted Linux/Windows-host browser scope | B02; B03 optional for standalone build, required for integrated UI |
+| B05 | [Python build backend](B05.md) | IN PROGRESS | B00; B01 recommended regression gate |
+| B06 | [Deterministic asset staging](B06.md) | VERIFIED in locked Linux scope | B03, B04, B05 |
+| B07 | [Wheel build and isolated installation](B07.md) | PARTIAL — legacy direct wheel accepted; PEP 517 CI pending | B06 |
+| B08 | [End-to-end local HPO and dashboard](B08.md) | PARTIAL — GridSearch and browser smoke accepted; Random/TPE/lifecycle matrix open | B07 |
+| B09 | [Build CI and verified compatibility matrix](B09.md) | PARTIAL — 3.11/3.14 source/manager CI accepted | B01, B07, B08 |
 
 ## Common acceptance rules
 
@@ -38,3 +38,5 @@ One focused change and reviewable diff; source regression suite remains green; d
 - [Original static audit](../audit/2026-12-02-static-review.md)
 
 Next: B00–B02 verified. B03.1 locked manager install diagnostic; then B03.2–B03.5, B04 and independent B05 backend work.
+
+2026-12-31: PR #26 merged at ccb51d138c699171a7887c64bd2c340109b9b166. See its closeout and residual live-service [follow-up](https://github.com/2103simon/nni/pull/26#issuecomment-8252792641). Do not rerun accepted controls without changed inputs or demonstrated defects. B05 is next, then WP02/WP03 core HPO and B09 matrix.

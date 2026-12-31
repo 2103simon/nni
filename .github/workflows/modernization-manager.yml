@@ -97,6 +97,20 @@ jobs:
           cat "$probe_dir/stdout"
           grep -Fxq 'ROOTLESS_BWRAP_NETWORK_ISOLATION PASS' "$probe_dir/stdout"
           test "$(cat "$restriction")" = "$before"
+      - name: PEP 517 metadata and missing-stage rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/nni-pep517"
+          mkdir "$root" "$root/inputs" "$root/home"
+          python -m venv "$root/venv"
+          p="$root/venv/bin/python"
+          "$p" -m pip --isolated download --only-binary=:all: --no-deps -d "$root/inputs" \
+            setuptools==84.2.1 wheel==0.48.0 packaging==26.4
+          sha256sum "$root"/inputs/*
+          "$p" -m pip --isolated install --no-index --find-links "$root/inputs" setuptools==84.2.1 wheel==0.48.0 packaging==26.4
+          export PEP517_ROOT="$root"
+          bash modernization/environment/pep517-ci.sh metadata
       - name: Independent bootstrap, direct audits, locked native and application build
         run: |
           /usr/bin/python3 -I -B modernization/environment/locked_pipeline.py \
@@ -107,6 +121,12 @@ jobs:
           NNI_FINAL_OUTPUT: ${{ runner.temp }}/nni-manager-results
           NNI_LOCKED_PIPELINE_OUTPUT: ${{ runner.temp }}/nni-locked-pipeline
         run: bash ts/nni_manager/test/integration/httpMigration/ci-final.sh
+      - name: PEP 517 sealed wheel and installed runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PEP517_ROOT="$RUNNER_TEMP/nni-pep517"
+          bash modernization/environment/pep517-ci.sh wheel
       - name: Report direct audit and build receipts
         if: ${{ !cancelled() }}
         shell: bash

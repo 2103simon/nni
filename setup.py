@@ -21,7 +21,10 @@ Install development dependencies:
 
 Build and install for development:
 
-  $ python setup.py develop
+  $ PYTHONPATH="$PWD" python -c 'import nni; print(nni.__version__)'
+
+The source-only SDK workflow does not build the manager. Legacy explicit
+`develop --skip-ts` is retained, but not a qualified editable install.
 
 Uninstall:
 
@@ -42,7 +45,7 @@ For the supported Linux x86_64 locked release workflow, use a clean
 disposable Git checkout, a prepared Python packaging environment, and:
 
   $ NNI_RELEASE=999.0.1 NNI_LOCKED_OUTPUT=/absolute/fresh/output python setup.py build_ts
-  $ NNI_RELEASE=999.0.1 python setup.py bdist_wheel
+  $ NNI_RELEASE=999.0.1 python -m pip wheel --no-deps .
 
 999.0.1 is a test version, not release authorization. No manylinux or
 unsupported-platform compatibility is claimed. See
@@ -50,18 +53,23 @@ modernization/environment/LOCKED-TOOLCHAIN.md for prerequisites and policy.
 
 """
 
-from distutils.cmd import Command
-from distutils.command.build import build
-from distutils.command.clean import clean
 import glob
 import os
+from pathlib import Path
 import shutil
 import sys
 
+# Import setuptools first: the remaining compatibility-only clean command
+# comes from its bundled distutils, not the removed CPython stdlib module.
 import setuptools
+from setuptools import Command
+from setuptools.command.build import build
 from setuptools.command.develop import develop
+from distutils.command.clean import clean
 
-import setup_ts
+# PEP 517 executes setup.py through its backend, without promising that
+# the source root is on sys.path. Local build helpers are not dependencies.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 release = os.environ.get('NNI_RELEASE')
 
@@ -148,7 +156,6 @@ def _setup():
             'DNGO': _read_requirements_txt('dependencies/required_extra.txt', 'DNGO'),
             'all': _read_requirements_txt('dependencies/required_extra.txt'),
         },
-        setup_requires = ['requests'],
 
         entry_points = {
             'console_scripts' : [
@@ -177,7 +184,7 @@ def _find_python_packages():
     for dirpath, dirnames, filenames in os.walk('nni'):
         if '/__pycache__' not in dirpath and '/.mypy_cache' not in dirpath and '/default_config' not in dirpath:
             packages.append(dirpath.replace('/', '.'))
-    return sorted(packages) + ['nni_assets', 'nni_node']
+    return sorted(packages) + ['nni_assets'] + (['nni_node'] if os.path.isdir('nni_node') else [])
 
 def _find_requirements_txt():
     requirement_files = []
@@ -199,8 +206,8 @@ def _find_asset_files():
 
 def _find_node_files():
     if not os.path.exists('nni_node'):
-        if release and 'build_ts' not in sys.argv and 'clean' not in sys.argv:
-            sys.exit('ERROR: To build a release version, run "python setup.py build_ts" first')
+        # Metadata hooks are allowed before staging. Build/LockedWheel
+        # require a verified stage; this is not permission for an empty wheel.
         return []
     files = []
     for dirpath, dirnames, filenames in os.walk('nni_node'):
@@ -243,6 +250,7 @@ class BuildTs(Command):
 
     def run(self):
         #check_jupyter_lab_version()
+        import setup_ts
         setup_ts.build(release)
 
 class Build(build):
@@ -282,6 +290,7 @@ class Develop(develop):
     def run(self):
         open('nni/version.py', 'w').write("__version__ = '999.dev0'")
         if not self.skip_ts:
+            import setup_ts
             setup_ts.build(release=None)
         super().run()
 
@@ -293,6 +302,7 @@ class Clean(clean):
 
     def run(self):
         super().run()
+        import setup_ts
         setup_ts.clean()
         _clean_temp_files()
         shutil.rmtree('nni.egg-info', ignore_errors=True)
